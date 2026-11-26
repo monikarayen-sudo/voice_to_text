@@ -19,6 +19,7 @@ reports/
 results/
 models/
 eval/audio/
+tests/fixtures/
 *.sqlite3
 
 # ---- Large bundled assets ----

@@ -66,11 +66,11 @@ def build_units(
 
     units: list[Unit] = []
     if mode == "vad_region":
-        # Merge nearby regions and cap unit length: fewer/longer units cut the per-call
-        # decode overhead, while the script-aware compression threshold prevents the
-        # repetition loops that long regions used to trigger.
-        region_cap = min(max_seconds, 20.0)
-        for region in _merge_regions(regions, gap_s=0.6, max_total=19.0):
+        # Whisper pads every unit to a 30 s window, so very short units waste encoder time.
+        # Merge up to ~28 s (like the word path); the script-aware compression threshold
+        # prevents the repetition loops that allowed long regions to go wrong before.
+        region_cap = max_seconds
+        for region in _merge_regions(regions, gap_s=1.5, max_total=max_seconds - 1.0):
             for start, end in _split_long_span(region.start_s, region.end_s, region_cap, overlap_seconds):
                 units.append(Unit(index=len(units), start_s=start, end_s=end, regions=[region]))
         return _stamp_overlap(units, overlap_seconds)

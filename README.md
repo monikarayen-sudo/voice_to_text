@@ -79,10 +79,13 @@ Measured on the demo laptop (Intel Core Ultra 9, 16 threads, CTranslate2 int8, r
 
 | model | beam | RTF | 1-hour estimate |
 |---|---|---|---|
-| large-v3-turbo (en) | 1 | ~0.64 | ~38 min |
-| large-v3-turbo (en) | 5 | ~1.2 | ~72 min |
-| whisper-hindi-medium | 1 | ~0.75 | ~45 min |
-| whisper-tamil-medium | 1 | (see docs/ACCURACY.md) | — |
+| large-v3-turbo (en) | 1 | **0.64** | ~38 min |
+| large-v3-turbo (en) | 5 | 1.21 | ~72 min |
+| vasista22/whisper-hindi-medium | 1 | **0.75** | ~45 min |
+| vasista22/whisper-tamil-medium | 1 | **0.65** | ~39 min |
+
+All three languages meet the ≤ 0.75 target at **beam 1**, which is now the default. Measured on
+concatenated FLEURS clips (real speech); see `docs/ACCURACY.md` for method and caveats.
 
 - RTF = processing seconds / audio seconds. Lower is better; target ≤ 0.75 (1 h in ≤ 45 min).
 - **`--beam 1`** is the main CPU speed lever (greedy decoding); default is 5. Use `--beam` on

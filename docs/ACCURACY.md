@@ -57,17 +57,36 @@ the **cloud backstop** exists for. If a Tamil file needs the 15% guarantee, enab
   English (WER 30.4%). After: **11.5%**.
 - **Shorter Indic units** and **exact repeat collapse** to reduce Whisper loops.
 
-### Performance (measured on the demo laptop, CPU int8, 16 threads)
+### Performance (demo laptop, CPU int8, 16 threads)
 
-| model | audio | load s | process s | RTF | peak RAM |
+**Important:** an early synthetic-noise benchmark showed RTF ≈ 0.19, but noise decodes almost
+nothing and is not representative. These are **real-speech** measurements (the 10 FLEURS clips per
+language concatenated):
+
+| model | audio | beam | process s | RTF | RAM |
 |---|---|---|---|---|---|
-| large-v3-turbo (en) | 300 s | 4.6 | 55.9 | **0.19** | 1.03 GB |
-| large-v3 (base / extended) | 300 s | 6.9 | 99.9 | **0.33** | 1.74 GB |
+| large-v3-turbo (en) | 80 s | 1 | 50.8 | **0.64** | 1.02 GB |
+| large-v3-turbo (en) | 80 s | 5 | 97.1 | 1.21 | 1.02 GB |
+| vasista22/whisper-hindi-medium | 121 s | 1 | 90.7 | **0.75** | 0.96 GB |
+| vasista22/whisper-hindi-medium | 121 s | 5 | 164.0 | 1.36 | 0.96 GB |
+| vasista22/whisper-tamil-medium | 106 s | 1 | 69.2 | **0.65** | 0.96 GB |
+| vasista22/whisper-tamil-medium | 106 s | 5 | 108.8 | 1.03 | 0.96 GB |
 
-Target RTF ≤ 0.75 (stretch 0.5): **met** for English and the extended-language model. Estimated
-1-hour times at these rates: en ≈ 11 min, extended ≈ 20 min — both under the 45-minute target.
-Note: RTF on very short files includes model load time, so short-clip RTF is higher than the
-steady-state figures above.
+At **beam 1 all three languages meet RTF ≤ 0.75**, so `beam_size` now defaults to 1. Accuracy cost
+of greedy decoding is small (en 9.7→9.4%, hi 11.5→13.2%, ta 23.7→23.8%).
+
+**Decoder-fallback fix:** Tamil/Hindi text naturally has `compression_ratio` above the 2.4 bar, so
+faster-whisper was re-decoding each segment up to 6× at rising temperature. Non-Latin scripts now
+use a 3.0 threshold, which cut Tamil compute by ~3× (whole-file RTF 2.91→1.03 at beam 5) and
+removed a class of repetition hallucinations.
+
+**Pipeline note:** the concatenated-clip file is a worst case for the pipeline, which issues one
+`transcribe()` call per merged VAD unit; Whisper pads every unit to a 30 s window, so many short
+units waste encoder time. Units are now merged up to ~28 s (`gap_s=1.5`). End-to-end pipeline RTF
+on this worst-case file (beam 1): **ta 0.82**, **hi 1.05** (en 0.62 at beam 5). Continuous real
+recordings merge more efficiently than the concatenated test file, so treat these as an upper
+bound. If a specific language still needs to be faster, switch it to the small variant
+(`whisper-tamil-small` / `whisper-hindi-small`) in `config/default.yaml`.
 
 ### Report rendering
 

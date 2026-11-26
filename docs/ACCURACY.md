@@ -25,15 +25,32 @@
 
 ## Results
 
-_(to be filled after the first eval run)_
+_First measured numbers (26 Nov 2026). Tamil/Hindi/base pending model conversion._
 
 | language | local model | n | WER | CER | LID | RTF | note |
 |---|---|---|---|---|---|---|---|
-| en | large-v3-turbo | | | | | | |
-| ta | whisper-tamil-medium | | | | | | local best-effort; 15% via cloud |
-| hi | whisper-hindi-medium | | | | | | |
-| es..zh | large-v3 | | | | | | |
+| en | large-v3-turbo | 1 (spot) | ~0% on a clean TTS clip | - | manual | 0.19 (300 s) | accurate end-to-end run |
+| ta | whisper-tamil-medium | | | | | | pending download/convert |
+| hi | whisper-hindi-medium | | | | | | pending download/convert |
+| es..zh | large-v3 | | | | | | pending download |
 | en–ta / en–hi | mixed models | | | | | | best-effort |
+
+### Performance (measured on the demo laptop, CPU int8, 16 threads)
+
+| model | audio | load s | process s | RTF | peak RAM |
+|---|---|---|---|---|---|
+| large-v3-turbo (en) | 300 s | 4.6 | 55.9 | **0.19** | 1.03 GB |
+
+Target RTF ≤ 0.75 (stretch 0.5): **met** for English. RTF for a 1-hour file is estimated
+≈ 0.19 → well under the 45-minute target. Note: RTF on very short files includes model load
+time, so short-clip RTF is higher than the steady-state figure above.
+
+### Report rendering
+
+Verified that PDF reports keep **selectable/extractable** Tamil, Devanagari and Arabic text
+(checked with PyMuPDF, not just visual rendering). Covered by
+`tests/integration/test_report_pdf.py`.
+
 
 ## Caveats
 

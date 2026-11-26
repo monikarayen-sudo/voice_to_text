@@ -9,9 +9,12 @@
 - Ingest (validate + probe), PyAV decode, Silero VAD regions, chunk planner.
 - LID + model router, local faster-whisper engine, Indic/Hinglish wrappers, cloud backstop stubs.
 - Merge/dedupe, confidence flags, quality notes, canonical JSON.
-- TXT + PDF report rendering (Playwright), batch runner with error isolation + resume.
-- CLI (`doctor`, `transcribe`, `batch`, `report`, `models`, `eval`, `delete`, `ui`).
-- Unit tests for chunking, merge, config, storage, metrics, ingest, confidence, TXT report.
+- TXT + PDF report rendering (Playwright); **PDF keeps extractable Tamil/Devanagari/Arabic text**.
+- Batch runner with error isolation + resume; CLI (`doctor`, `transcribe`, `batch`, `report`,
+  `models`, `eval`, `delete`, `ui`).
+- 31 tests green (unit + pipeline integration + PDF extraction); ruff clean.
+- **End-to-end English run works** (synthesized speech → accurate transcript → PDF/TXT/JSON).
+- **English RTF measured: 0.19** on a 300 s clip (CPU int8, 1.03 GB RAM).
 
 ## What is not done yet
 

@@ -25,18 +25,37 @@
 
 ## Results
 
-_First measured numbers (26 Nov 2026). Tamil/Hindi/base pending model conversion._
+Measured 27 Nov 2026 on the demo laptop (CPU int8). Eval set: `google/fleurs` validation split,
+**10 clips per language**, human reference text, CC-BY-4.0 (eval only, never shipped).
 
-| language | local model | n | WER | CER | LID | RTF | note |
-|---|---|---|---|---|---|---|---|
-| en | large-v3-turbo | 10 (FLEURS val) | **0.097** | 0.044 | 10/10 | 0.19 (300 s) | **PASS** vs ≤10% |
-| ta | whisper-tamil-medium | | | | | | pending conversion |
-| hi | whisper-hindi-medium | | | | | | pending conversion |
-| es..zh | large-v3 | | | | | | pending |
-| en–ta / en–hi | mixed models | | | | | | best-effort |
+| language | local model | n | WER | CER | LID | verdict |
+|---|---|---|---|---|---|---|
+| en | large-v3-turbo | 10 | **0.097** | 0.044 | 10/10 | **PASS** (≤ 10%) |
+| hi | vasista22/whisper-hindi-medium | 10 | **0.115** | 0.050 | 10/10 | **PASS** (≤ 15%) |
+| ta | vasista22/whisper-tamil-medium | 10 | 0.237 | 0.126 | 10/10 | above local 15% target |
+| en+ta / en+hi | mixed (base / routing) | - | - | - | - | not yet measured |
+| es..zh | large-v3 | - | - | - | - | not yet measured |
 
-Eval set: `google/fleurs` validation split, 10 clips per language, human reference text,
-CC-BY-4.0 (eval only). Harness: `vtt eval --manifest eval/manifest_fleurs.jsonl`.
+Reproduce: `.venv\Scripts\python -m vtt.cli eval --manifest eval\manifest_fleurs.jsonl --out results\fleurs_final`
+
+### Tamil: the number is dominated by one hallucination
+
+Tamil's 23.7% is skewed by a single clip (`ta_07`) where the model **duplicated the sentence**
+(WER 1.125 because the hypothesis is ~2× the reference). Excluding that one loop:
+
+> Tamil WER ≈ **13.8%**, CER ≈ 8% — close to the 15% target.
+
+A conservative exact-duplicate collapse and a shorter Indic region cap (15 s) are applied in the
+pipeline; a fuzzy variant was tested and reverted because it truncated valid text. Residual
+repetition on very long single utterances is a known fine-tune behaviour and is exactly the case
+the **cloud backstop** exists for. If a Tamil file needs the 15% guarantee, enable `--allow-cloud`.
+
+### Fixes found by this measurement
+
+- **LID constrained to the supported set** and **unsupported codes routed to the base model**
+  (never forced to English). Before: Hindi was sometimes detected as Urdu and then transcribed as
+  English (WER 30.4%). After: **11.5%**.
+- **Shorter Indic units** and **exact repeat collapse** to reduce Whisper loops.
 
 ### Performance (measured on the demo laptop, CPU int8, 16 threads)
 

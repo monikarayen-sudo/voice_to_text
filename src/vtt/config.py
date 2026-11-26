@@ -99,6 +99,9 @@ class ConfidenceConfig(BaseModel):
     low_avg_logprob: float = -1.0
     high_no_speech_prob: float = 0.60
     high_compression_ratio: float = 2.4
+    # Non-Latin scripts (Tamil, Devanagari, Arabic, CJK, ...) compress differently, so a
+    # higher bar is used to avoid false "possible_hallucination" flags.
+    nonlatin_compression_ratio: float = 3.0
     low_segment_word_ratio: float = 0.20
 
 

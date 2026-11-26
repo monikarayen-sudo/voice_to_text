@@ -24,6 +24,16 @@ FLAG_BACKSTOP = "cloud_backstop_eligible"
 FLAG_OVERLAP = "overlap"
 FLAG_SPEAKERS_UNAVAILABLE = "speakers_unavailable"
 
+# Latin-script languages use the standard compression-ratio threshold; others use the
+# higher, script-aware bar.
+_LATIN_LANGS = {"en", "es", "fr", "de", "pt", "it"}
+
+
+def compression_threshold(cfg: Config, language: str | None) -> float:
+    if language and language not in _LATIN_LANGS:
+        return max(cfg.confidence.high_compression_ratio, cfg.confidence.nonlatin_compression_ratio)
+    return cfg.confidence.high_compression_ratio
+
 
 def score_segment(seg: Segment, cfg: Config) -> float:
     """Return a 0-1 confidence for a segment."""
@@ -35,7 +45,7 @@ def score_segment(seg: Segment, cfg: Config) -> float:
     return 0.0
 
 
-def annotate_segment(seg: Segment, cfg: Config) -> None:
+def annotate_segment(seg: Segment, cfg: Config, language: str | None = None) -> None:
     """Compute confidence and append flags to a segment in place."""
     seg.confidence = score_segment(seg, cfg)
     flags: list[str] = []
@@ -49,7 +59,7 @@ def annotate_segment(seg: Segment, cfg: Config) -> None:
         low = sum(1 for p in word_probs if p < cfg.confidence.low_word_prob)
         if low / len(word_probs) >= cfg.confidence.low_segment_word_ratio and FLAG_LOW not in flags:
             flags.append(FLAG_LOW)
-    if seg.compression_ratio is not None and seg.compression_ratio > cfg.confidence.high_compression_ratio:
+    if seg.compression_ratio is not None and seg.compression_ratio > compression_threshold(cfg, language):
         flags.append(FLAG_HALLUCINATION)
 
     for f in flags:

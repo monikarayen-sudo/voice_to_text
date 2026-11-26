@@ -68,6 +68,7 @@ confidence:
   low_avg_logprob: -1.0
   high_no_speech_prob: 0.60
   high_compression_ratio: 2.4
+  nonlatin_compression_ratio: 3.0
   low_segment_word_ratio: 0.20
 
 report:

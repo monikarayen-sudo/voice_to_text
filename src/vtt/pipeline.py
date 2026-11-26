@@ -106,7 +106,7 @@ def transcribe_file(
         # --- confidence ---
         segments = merge_units(unit_results)
         for seg in segments:
-            annotate_segment(seg, cfg)
+            annotate_segment(seg, cfg, language=lid.code)
 
         cloud_used = False
         if (

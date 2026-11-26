@@ -1,6 +1,6 @@
 from vtt.asr.base import AsrSegment
 from vtt.chunking import Unit
-from vtt.merge import dedupe_text, merge_units
+from vtt.merge import collapse_repeats, dedupe_text, merge_units
 
 
 def test_offset_and_monotonic():
@@ -25,3 +25,14 @@ def test_dedupe_removes_repeated_prefix():
 def test_empty_segments_skipped():
     units = [(Unit(0, 0.0, 5.0), [AsrSegment(0.0, 1.0, "   ")])]
     assert merge_units(units) == []
+
+
+def test_collapse_repeats_removes_duplicated_tail():
+    text = "the quick brown fox jumps the quick brown"
+    assert collapse_repeats(text) == "the quick brown fox jumps"
+
+
+def test_collapse_repeats_leaves_normal_text():
+    text = "hello world this is a normal sentence"
+    assert collapse_repeats(text) == text
+

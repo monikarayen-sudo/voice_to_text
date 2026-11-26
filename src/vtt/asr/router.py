@@ -36,20 +36,21 @@ def route(language: str, mixed: bool, cfg: Config) -> Route:
         logical = "en_hi"
     elif code in _PRIORITY:
         logical = code
-    elif code in _BASE_LANGS:
-        logical = "base"
     else:
-        logical = "en"
+        # extended and anything else falls to the base model (large-v3 covers 99 languages);
+        # never force an English hint on non-English audio.
+        logical = "base"
 
-    # mixed en-ta uses the Tamil model on Tamil regions and English elsewhere;
-    # the simplest local default is the Tamil model with VAD-region timestamps.
     if logical == "en+ta":
         model_key, hint = "ta", "ta"
     elif logical == "en_hi":
         model_key = "en_hi" if "en_hi" in cfg.asr.models else "base"
         hint = None
+    elif logical == "base":
+        model_key = "base"
+        hint = code if code in _BASE_LANGS else None
     else:
-        model_key, hint = logical, (code if code in _PRIORITY or code in _BASE_LANGS else "en")
+        model_key, hint = logical, code
 
     timestamp_mode = cfg.timestamp_mode(model_key if model_key in cfg.asr.timestamp_mode else logical)
     return Route(

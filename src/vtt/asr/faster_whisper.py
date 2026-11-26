@@ -88,14 +88,18 @@ class AsrEngine:
         )
 
     def detect_language(self, samples, logical: str = "base") -> tuple[str, float]:
-        model_id = self._resolve(logical)
         try:
-            model = self.cache.get(model_id, self.cfg)
-            language, probability, _all = model.detect_language(samples)
+            language, probability, _all = self.detect_language_full(samples, logical)
             return language, float(probability)
         except Exception as exc:  # noqa: BLE001
             log.warning("language detection failed (%s); defaulting to en", exc)
             return "en", 0.0
+
+    def detect_language_full(self, samples, logical: str = "base"):
+        """Return (language, probability, all_language_probs) from Whisper."""
+        model_id = self._resolve(logical)
+        model = self.cache.get(model_id, self.cfg)
+        return model.detect_language(samples)
 
 
 def _to_segment(seg, word_timestamps: bool) -> AsrSegment:

@@ -11,6 +11,24 @@ from .models import Segment, Word
 _SENTENCE_END = re.compile(r"[.!?。！？]$")
 
 
+def collapse_repeats(text: str, min_tokens: int = 3) -> str:
+    """Collapse a segment that repeats its own opening span (Whisper loop artefact).
+
+    Detects the first split point where the tail is an exact prefix of the head and
+    keeps only the head, e.g. "A A(truncated)" -> "A". Kept deliberately conservative:
+    a fuzzy match risks truncating legitimate repeated content.
+    """
+    tokens = text.split()
+    n = len(tokens)
+    if n < 2 * min_tokens:
+        return text
+    for size in range(min_tokens, n):
+        tail = tokens[size:]
+        if len(tail) >= min_tokens and tokens[: len(tail)] == tail:
+            return " ".join(tokens[:size])
+    return text
+
+
 def merge_units(unit_results: list[tuple[Unit, list[AsrSegment]]]) -> list[Segment]:
     """Offset, dedupe overlaps, and enforce monotonic times across units.
 
@@ -32,6 +50,7 @@ def merge_units(unit_results: list[tuple[Unit, list[AsrSegment]]]) -> list[Segme
             if overlapping and first and prev_tail_text:
                 text = dedupe_text(prev_tail_text, text)
             first = False
+            text = collapse_repeats(text)
             if not text:
                 continue
 

@@ -66,8 +66,11 @@ def build_units(
 
     units: list[Unit] = []
     if mode == "vad_region":
-        for region in _merge_regions(regions, gap_s=0.3, max_total=15.0):
-            for start, end in _split_long_span(region.start_s, region.end_s, max_seconds, overlap_seconds):
+        # Cap Indic units shorter than the general limit: long single regions make the
+        # fine-tunes prone to repetition/loops.
+        region_cap = min(max_seconds, 15.0)
+        for region in _merge_regions(regions, gap_s=0.3, max_total=13.0):
+            for start, end in _split_long_span(region.start_s, region.end_s, region_cap, overlap_seconds):
                 units.append(Unit(index=len(units), start_s=start, end_s=end, regions=[region]))
         return _stamp_overlap(units, overlap_seconds)
 

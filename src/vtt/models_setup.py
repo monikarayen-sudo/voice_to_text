@@ -30,7 +30,7 @@ LOGICALS = ["en", "ta", "ta_fallback", "hi", "hi_fallback", "base", "en_hi"]
 
 
 def is_pretrained(model_id: str) -> bool:
-    return model_id in PRETRAINED_SIZES or "/" not in model_id
+    return model_id in PRETRAINED_SIZES
 
 
 def download_base(model_id: str) -> str:

@@ -20,6 +20,10 @@ LANG_NAMES: dict[str, str] = {
 }
 RTL_LANGS = {"ar", "ur", "fa", "he"}
 
+# Local ASR covers exactly these languages; LID is constrained to this set so that
+# acoustically close pairs (e.g. Hindi vs Urdu) do not route to an unsupported language.
+SUPPORTED_LANGS = {"en", "ta", "hi", "es", "fr", "de", "pt", "it", "ar", "zh"}
+
 
 @dataclass
 class LidResult:
@@ -45,10 +49,24 @@ def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) ->
     weight: dict[str, float] = defaultdict(float)
     prob_sum: dict[str, float] = defaultdict(float)
     for w in windows:
-        lang, prob = engine.detect_language(w, logical="base")
+        try:
+            _lang, prob, all_probs = engine.detect_language_full(w, logical="base")
+        except Exception:  # noqa: BLE001
+            _lang, prob, all_probs = engine.detect_language(w, logical="base")[0], 0.0, {}
+        # constrain to the supported set; pick the best supported language for this window
+        if all_probs:
+            pairs = all_probs.items() if hasattr(all_probs, "items") else all_probs
+            filtered = {k: float(v) for k, v in pairs if k in SUPPORTED_LANGS}
+        else:
+            filtered = {}
+        if filtered:
+            best = max(filtered, key=filtered.get)
+            best_prob = float(filtered[best])
+        else:
+            best, best_prob = (_lang if _lang in SUPPORTED_LANGS else "en"), float(prob)
         dur = len(w) / float(sample_rate)
-        weight[lang] += dur
-        prob_sum[lang] += prob * dur
+        weight[best] += dur
+        prob_sum[best] += best_prob * dur
 
     total = sum(weight.values()) or 1.0
     ranked = sorted(weight.items(), key=lambda kv: kv[1], reverse=True)

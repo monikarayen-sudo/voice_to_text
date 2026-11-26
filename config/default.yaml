@@ -27,7 +27,7 @@ asr:
     hi: vasista22/whisper-hindi-medium
     hi_fallback: vasista22/whisper-hindi-small
     base: large-v3               # extended languages: es, fr, de, pt, it, ar, zh
-    en_hi: whisper-hinglish-preview   # licence check; else large-v3
+    en_hi: large-v3              # mixed en-hi; swap to a Hinglish fine-tune once its licence is verified
   timestamp_mode:                # word timestamps only for base Whisper models
     en: word
     ta: vad_region

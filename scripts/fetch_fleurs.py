@@ -10,6 +10,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -69,11 +70,17 @@ def main() -> int:
                     wav.write_bytes(audio.content)
                 ref = args.ref_dir / f"{item_id}.txt"
                 ref.write_text(row.get("transcription", ""), encoding="utf-8")
-                manifest_lines.append(
-                    '{"id":"%s","path":"audio/%s.wav","language":"%s","reference":"references/%s.txt",'
-                    '"condition":"clear","speakers":1,"duration_s":%.1f,"license":"cc-by-4.0"}'
-                    % (item_id, item_id, code, item_id, row.get("num_samples", 0) / 16000.0)
-                )
+                entry = {
+                    "id": item_id,
+                    "path": f"audio/{item_id}.wav",
+                    "language": code,
+                    "reference": f"references/{item_id}.txt",
+                    "condition": "clear",
+                    "speakers": 1,
+                    "duration_s": round(row.get("num_samples", 0) / 16000.0, 1),
+                    "license": "cc-by-4.0",
+                }
+                manifest_lines.append(json.dumps(entry, ensure_ascii=False))
                 print(f"  {item_id}: {wav.name} ({wav.stat().st_size} bytes)")
 
     args.manifest.parent.mkdir(parents=True, exist_ok=True)

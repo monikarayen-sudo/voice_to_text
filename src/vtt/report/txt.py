@@ -24,7 +24,7 @@ def render_txt(t: Transcript) -> str:
     conf = f"{t.quality.confidence:.0%} ({t.quality.band})" if t.quality.confidence is not None else "n/a"
     lines.append(f"Speakers: {speakers} | Overall confidence: {conf} | "
                  f"Low-confidence segments: {t.quality.low_confidence_segments}")
-    lines.append(f"Engine: {t.processing.backend} ({t.processing.models_used or 'n/a'})")
+    lines.append(f"Engine: {t.processing.backend} ({', '.join(t.processing.models_used) or 'n/a'})")
     if t.file.sha256:
         lines.append(f"Input SHA-256: {t.file.sha256}")
     lines.append("")

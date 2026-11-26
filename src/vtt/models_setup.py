@@ -45,7 +45,14 @@ def convert_finetune(model_id: str, out_dir: Path) -> Path:
     """Convert a HF Transformers Whisper fine-tune to CTranslate2 int8."""
     from ctranslate2.converters import TransformersConverter
 
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(out_dir)
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    if out_dir.exists():
+        if any(out_dir.iterdir()):
+            log.info("already converted: %s", out_dir)
+            return out_dir
+        # empty dir left by a previous failed attempt; the converter refuses it
+        out_dir.rmdir()
     log.info("converting %s -> %s (int8)", model_id, out_dir)
     converter = TransformersConverter(model_id)
     converter.convert(str(out_dir), quantization="int8", force=False)

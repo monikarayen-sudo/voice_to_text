@@ -13,7 +13,7 @@ Write-Host "Upgrading pip..." -ForegroundColor Cyan
 & $py -m pip install --upgrade pip
 
 Write-Host "Installing package with pdf + ui + dev extras..." -ForegroundColor Cyan
-& $py -m pip install -e ".[pdf,ui,dev]"
+& $py -m pip install -e ".[pdf,ui,convert,dev]"
 
 Write-Host "Installing Playwright Chromium (for PDF)..." -ForegroundColor Cyan
 & $py -m playwright install chromium

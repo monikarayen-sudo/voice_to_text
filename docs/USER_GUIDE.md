@@ -27,7 +27,9 @@ disk. `playwright`/`gradio` are optional but needed for PDF/UI.
 - `en` downloads `large-v3-turbo` (pre-converted CTranslate2).
 - `base` downloads `large-v3`.
 - `ta` and `hi` download the Whisper fine-tunes and convert them to CTranslate2 int8 under
-  `data/models/`.
+  `data/models/`. **Conversion requires PyTorch** (`pip install -e ".[convert]"`); the setup
+  script installs it. There is no pre-converted CTranslate2 Tamil/Hindi model on the Hub, so the
+  one-time conversion is necessary.
 
 ## Transcribe
 

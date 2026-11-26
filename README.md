@@ -23,6 +23,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
 .venv\Scripts\python -m vtt.cli doctor
 
 # 3. Download base models and convert the Tamil/Hindi fine-tunes (one-time, ~GBs)
+#    Conversion of fine-tunes needs PyTorch: pip install -e ".[convert]"
 .venv\Scripts\python scripts\fetch_models.py en ta hi base
 
 # 4. Transcribe

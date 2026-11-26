@@ -31,6 +31,7 @@ ui = ["gradio>=4.44"]
 eval = ["pandas>=2.2"]
 diarize = ["pyannote.audio>=4.0"]
 cloud = ["httpx>=0.27"]
+convert = ["torch>=2.2", "transformers>=4.40"]
 dev = ["pytest>=8.2", "ruff>=0.6", "mypy>=1.10", "pypdf>=4.2"]
 
 [project.scripts]

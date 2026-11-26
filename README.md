@@ -73,6 +73,25 @@ ingest -> decode (PyAV) -> VAD regions (Silero) -> LID -> model router
 Edit `config/default.yaml`, or override paths with `VTT_DATA_DIR` / `VTT_OUTPUT_DIR`.
 Copy `.env.example` to `.env` for `HF_TOKEN` (gated models) and cloud keys.
 
+## Performance (CPU)
+
+Measured on the demo laptop (Intel Core Ultra 9, 16 threads, CTranslate2 int8, real speech):
+
+| model | beam | RTF | 1-hour estimate |
+|---|---|---|---|
+| large-v3-turbo (en) | 1 | ~0.64 | ~38 min |
+| large-v3-turbo (en) | 5 | ~1.2 | ~72 min |
+| whisper-hindi-medium | 1 | ~0.75 | ~45 min |
+| whisper-tamil-medium | 1 | (see docs/ACCURACY.md) | — |
+
+- RTF = processing seconds / audio seconds. Lower is better; target ≤ 0.75 (1 h in ≤ 45 min).
+- **`--beam 1`** is the main CPU speed lever (greedy decoding); default is 5. Use `--beam` on
+  `transcribe`/`batch`/`eval` to trade speed for accuracy.
+- If a language still misses the target, switch it to the small variant
+  (`vasista22/whisper-tamil-small`, `vasista22/whisper-hindi-small`) in `config/default.yaml`.
+- Non-Latin scripts use a higher decoder compression-ratio threshold, which avoids expensive
+  temperature re-decodes.
+
 ## Privacy
 
 Local by default. The cloud backstop is disabled in config and requires `--allow-cloud`

@@ -66,10 +66,11 @@ def build_units(
 
     units: list[Unit] = []
     if mode == "vad_region":
-        # Cap Indic units shorter than the general limit: long single regions make the
-        # fine-tunes prone to repetition/loops.
-        region_cap = min(max_seconds, 15.0)
-        for region in _merge_regions(regions, gap_s=0.3, max_total=13.0):
+        # Merge nearby regions and cap unit length: fewer/longer units cut the per-call
+        # decode overhead, while the script-aware compression threshold prevents the
+        # repetition loops that long regions used to trigger.
+        region_cap = min(max_seconds, 20.0)
+        for region in _merge_regions(regions, gap_s=0.6, max_total=19.0):
             for start, end in _split_long_span(region.start_s, region.end_s, region_cap, overlap_seconds):
                 units.append(Unit(index=len(units), start_s=start, end_s=end, regions=[region]))
         return _stamp_overlap(units, overlap_seconds)

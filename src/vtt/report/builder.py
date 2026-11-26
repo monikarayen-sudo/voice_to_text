@@ -64,10 +64,11 @@ def write_outputs(
     atomic_write_text(txt_path, render_txt(transcript))
     result["txt"] = txt_path
 
-    if cfg.report.include_json or "json" in formats:
-        json_path = out_dir / f"{stem}_transcript.json"
-        atomic_write_text(json_path, transcript.to_json())
-        result["json"] = json_path
+    # Canonical JSON is always written (internal + optional download) so reports can
+    # be re-rendered without re-running ASR.
+    json_path = out_dir / f"{stem}_transcript.json"
+    atomic_write_text(json_path, transcript.to_json())
+    result["json"] = json_path
 
     if "pdf" in formats:
         pdf_path = out_dir / f"{stem}_transcript.pdf"

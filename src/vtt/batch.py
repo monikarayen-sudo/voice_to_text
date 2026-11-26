@@ -78,6 +78,14 @@ def run_batch(
         if rec.status == FileStatus.done:
             succeeded += 1
             continue
+        if rec.status == FileStatus.failed and rec.error_type:
+            failed += 1
+            errors.append({"file": rec.original_name, "stage": "ingest",
+                           "error_type": rec.error_type, "message": rec.error_message or ""})
+            db.add_error("ingest", rec.error_type, rec.error_message or "",
+                         job_id=job_id, file_id=rec.id)
+            log.error("failed: %s (%s)", rec.original_name, rec.error_message)
+            continue
         try:
             transcribe_file(cfg, db, rec, language_override=language, allow_cloud=allow_cloud,
                             cancel=cancel, engine=engine)

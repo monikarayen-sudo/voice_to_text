@@ -19,7 +19,7 @@ from .chunking import Unit, build_units
 from .confidence import annotate_segment
 from .config import Config
 from .db import Database
-from .ingest import IngestError, fingerprint, store_upload, validate
+from .ingest import IngestError, validate
 from .lid import LANG_NAMES, detect as detect_language
 from .logging import file_logger
 from .merge import merge_units
@@ -29,8 +29,6 @@ from .models import (
     FileStatus,
     LanguageInfo,
     ProcessingInfo,
-    QualityInfo,
-    Segment,
     Transcript,
 )
 from .quality import build_quality
@@ -126,10 +124,10 @@ def transcribe_file(
             model_fallback=model_fallback, unsupported=unsupported,
             backstop_eligible=cfg.is_backstop_eligible(lid.code),
         )
-        if not cfg.diarization.enabled and not quality.notes:
-            quality.notes.append("Speaker labels unavailable (diarization disabled).")
-        elif not cfg.diarization.enabled:
-            quality.notes.append("Speaker labels unavailable (diarization disabled).")
+        if not cfg.diarization.enabled:
+            note = "Speaker labels unavailable (diarization disabled)."
+            if note not in quality.notes:
+                quality.notes.append(note)
 
         processing_s = time.perf_counter() - started
         rtf = processing_s / duration_s if duration_s else None

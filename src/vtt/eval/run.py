@@ -7,7 +7,6 @@ from collections import defaultdict
 from pathlib import Path
 
 from ..asr import AsrEngine
-from ..batch import _prepare_files  # reuse ingest/validation
 from ..config import Config
 from ..db import Database
 from ..models import FileRecord, FileStatus, JobRecord

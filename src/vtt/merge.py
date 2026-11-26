@@ -12,16 +12,26 @@ _SENTENCE_END = re.compile(r"[.!?。！？]$")
 
 
 def merge_units(unit_results: list[tuple[Unit, list[AsrSegment]]]) -> list[Segment]:
-    """Offset, dedupe overlaps, and enforce monotonic times across units."""
+    """Offset, dedupe overlaps, and enforce monotonic times across units.
+
+    Dedupe is applied only when the previous unit actually overlaps the current
+    unit's start (i.e. a long region was split), never between distinct speech
+    regions where repeated words are legitimate content.
+    """
     merged: list[Segment] = []
-    prev_text = ""
+    prev_unit_end: float | None = None
+    prev_tail_text = ""
+
     for unit, segs in unit_results:
+        overlapping = prev_unit_end is not None and prev_unit_end > unit.start_s + 1e-6
+        first = True
         for seg in segs:
             text = seg.text.strip()
             if not text:
                 continue
-            if prev_text:
-                text = dedupe_text(prev_text, text)
+            if overlapping and first and prev_tail_text:
+                text = dedupe_text(prev_tail_text, text)
+            first = False
             if not text:
                 continue
 
@@ -51,7 +61,8 @@ def merge_units(unit_results: list[tuple[Unit, list[AsrSegment]]]) -> list[Segme
                     compression_ratio=seg.compression_ratio,
                 )
             )
-            prev_text = text
+        prev_unit_end = unit.end_s
+        prev_tail_text = merged[-1].text if merged else ""
     return _join_adjacent(merged)
 
 
@@ -64,23 +75,12 @@ def dedupe_text(prev_text: str, next_text: str, max_tokens: int = 20) -> str:
     next_tokens = _tokens(next_text)[:max_tokens]
 
     best = 0
-    for size in range(min(len(prev_tokens), len(next_tokens)), 1, -1):
+    for size in range(min(len(prev_tokens), len(next_tokens)), 0, -1):
         if prev_tokens[-size:] == next_tokens[:size]:
             best = size
             break
     if best:
         return " ".join(next_raw[best:]).strip()
-
-    # fuzzy fallback: if the next phrase starts inside the previous tail
-    try:
-        from rapidfuzz import fuzz
-
-        if next_raw and fuzz.partial_ratio(" ".join(next_raw[:8]), prev_text[-80:]) >= 92:
-            joined = " ".join(next_raw[1:]).strip()
-            if joined and _last_token(prev_text) and _tokens(joined)[:1] == _tokens(prev_text)[-1:]:
-                return joined
-    except ImportError:
-        pass
     return next_text
 
 

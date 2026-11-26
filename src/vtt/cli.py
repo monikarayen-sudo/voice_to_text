@@ -96,7 +96,6 @@ def report(
     """Re-render reports for a file id from the canonical JSON."""
     import json
 
-    from .config import Config
     from .models import Transcript
     from .report import write_outputs
     from .storage import safe_stem

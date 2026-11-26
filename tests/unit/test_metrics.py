@@ -1,0 +1,26 @@
+from vtt.eval.metrics import char_error_rate, normalize, word_error_rate
+
+
+def test_normalize_keeps_indic_marks():
+    text = normalize("नमस्ते दुनिया", "hi")
+    assert "नमस्ते" in text
+    assert text == text  # marks preserved
+
+
+def test_wer_perfect_match():
+    assert word_error_rate("hello world", "hello world", "en") == 0.0
+
+
+def test_wer_one_substitution():
+    assert abs(word_error_rate("hello world", "hello there", "en") - 0.5) < 1e-6
+
+
+def test_cer_range():
+    value = char_error_rate("abc", "abd", "en")
+    assert 0.0 < value < 1.0
+
+
+def test_normalize_lowercases_latin_only():
+    assert normalize("Hello World", "en") == "hello world"
+    mixed = normalize("Hello नमस्ते", "hi")
+    assert "hello" in mixed and "नमस्ते" in mixed

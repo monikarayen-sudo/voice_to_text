@@ -1,0 +1,104 @@
+"""Chunking: turn speech regions into ASR units.
+
+Two timestamp modes:
+  * "word"       - base Whisper models (English + extended + mixed). Group regions into
+                   chunks <= max_seconds and use word timestamps.
+  * "vad_region" - Indic fine-tunes (Tamil/Hindi). One unit per speech region; the region's
+                   start/end become the segment times (their timestamp tokens are unreliable).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from .vad import SpeechRegion
+
+
+@dataclass
+class Unit:
+    index: int
+    start_s: float
+    end_s: float
+    overlap_prev_s: float = 0.0
+    regions: list[SpeechRegion] = field(default_factory=list)
+
+    @property
+    def duration_s(self) -> float:
+        return self.end_s - self.start_s
+
+
+def _split_long_span(
+    start: float, end: float, max_seconds: float, overlap: float
+) -> list[tuple[float, float]]:
+    spans: list[tuple[float, float]] = []
+    cur = start
+    while cur < end - 1e-6:
+        stop = min(cur + max_seconds, end)
+        spans.append((cur, stop))
+        if stop >= end - 1e-6:
+            break
+        cur = max(stop - overlap, cur + 1e-3)
+    return spans
+
+
+def _merge_regions(regions: list[SpeechRegion], gap_s: float, max_total: float) -> list[SpeechRegion]:
+    merged: list[SpeechRegion] = []
+    for region in regions:
+        if merged:
+            prev = merged[-1]
+            gap = region.start_s - prev.end_s
+            combined = region.end_s - prev.start_s
+            if gap <= gap_s and combined <= max_total:
+                merged[-1] = SpeechRegion(prev.index, prev.start_s, region.end_s)
+                continue
+        merged.append(SpeechRegion(region.index, region.start_s, region.end_s))
+    return merged
+
+
+def build_units(
+    regions: list[SpeechRegion],
+    mode: str,
+    max_seconds: float = 28.0,
+    overlap_seconds: float = 0.5,
+) -> list[Unit]:
+    if not regions:
+        return []
+
+    units: list[Unit] = []
+    if mode == "vad_region":
+        for region in _merge_regions(regions, gap_s=0.3, max_total=15.0):
+            for start, end in _split_long_span(region.start_s, region.end_s, max_seconds, overlap_seconds):
+                units.append(Unit(index=len(units), start_s=start, end_s=end, regions=[region]))
+        return _stamp_overlap(units, overlap_seconds)
+
+    # "word" mode: greedy grouping of consecutive regions up to max_seconds
+    current: list[SpeechRegion] = []
+    current_start = 0.0
+
+    def flush() -> None:
+        nonlocal current
+        if not current:
+            return
+        for start, end in _split_long_span(current_start, current[-1].end_s, max_seconds, overlap_seconds):
+            units.append(Unit(index=len(units), start_s=start, end_s=end, regions=list(current)))
+        current = []
+
+    for region in regions:
+        if not current:
+            current = [region]
+            current_start = region.start_s
+            continue
+        if region.end_s - current_start <= max_seconds:
+            current.append(region)
+        else:
+            flush()
+            current = [region]
+            current_start = region.start_s
+    flush()
+    return _stamp_overlap(units, overlap_seconds)
+
+
+def _stamp_overlap(units: list[Unit], overlap: float) -> list[Unit]:
+    for i, unit in enumerate(units):
+        unit.overlap_prev_s = 0.0 if i == 0 else overlap
+    return units

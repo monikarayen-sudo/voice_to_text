@@ -1,0 +1,94 @@
+# Voice-to-Text Agent — default configuration.
+# Local is the MAIN engine for every language. Cloud is an opt-in BACKSTOP only.
+
+app:
+  data_dir: ./data
+  output_dir: ./reports
+  retention_days: 30
+  delete_audio_after_report: true
+  bind: 127.0.0.1
+  ui_password_env: VTT_UI_PASSWORD
+  max_file_hours: 4
+
+asr:
+  backend: faster-whisper        # local main engine
+  device: cpu
+  compute_type: int8
+  cpu_threads: 16
+  beam_size: 5
+  temperature: [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
+  condition_on_previous_text: false
+  no_speech_threshold: 0.6
+  compression_ratio_threshold: 2.4
+  models:                        # logical name -> model id or local path
+    en: large-v3-turbo
+    ta: vasista22/whisper-tamil-medium
+    ta_fallback: vasista22/whisper-tamil-small
+    hi: vasista22/whisper-hindi-medium
+    hi_fallback: vasista22/whisper-hindi-small
+    base: large-v3               # extended languages: es, fr, de, pt, it, ar, zh
+    en_hi: whisper-hinglish-preview   # licence check; else large-v3
+  timestamp_mode:                # word timestamps only for base Whisper models
+    en: word
+    ta: vad_region
+    hi: vad_region
+    base: word
+    en_hi: word
+
+languages:
+  priority: [en, ta, hi]
+  extended: [es, fr, de, pt, it, ar, zh]
+  mixed: [en+ta, en+hi]
+  # Cloud backstop eligibility (confirmed 26 Nov). Union of:
+  #   - Tamil, en-ta, Hindi, en-hi
+  #   - the 10 most-used world languages
+  cloud_backstop_eligible: [ta, en+ta, hi, en+hi, en, zh, hi, es, fr, ar, bn, pt, ru, ur]
+
+chunking:
+  max_seconds: 28
+  overlap_seconds: 0.5
+  vad:
+    min_silence_ms: 500
+    min_speech_ms: 250
+    speech_pad_ms: 200
+
+lid:
+  strategy: whisper-aggregate
+  fallback: glotlid
+  min_confidence: 0.60
+  mixed_threshold: 0.30
+
+diarization:
+  enabled: false                 # Should feature; stretch, likely deferred
+  backend: pyannote-community-1
+  hf_token_env: HF_TOKEN
+
+confidence:
+  low_word_prob: 0.35
+  low_avg_logprob: -1.0
+  high_no_speech_prob: 0.60
+  high_compression_ratio: 2.4
+  low_segment_word_ratio: 0.20
+
+report:
+  formats: [pdf, txt]
+  org_name: "Voice-to-Text Agent"
+  logo: null
+  include_json: false
+
+cloud:
+  enabled: false                 # off by default; opt-in per job
+  role: backstop                 # never the main engine
+  only_if_eligible_language: true
+  provider: sarvam
+  model: saaras:v4
+  mode: codemix
+  price_per_minute_usd: 0.006
+  fallback_provider: openai
+  fallback_model: gpt-transcribe
+  fallback_price_per_minute_usd: 0.0045
+
+cost:
+  local_gpu_hourly_usd: 0.0
+  local_cpu_hourly_usd: 0.0
+  electricity_usd_per_kwh: 0.15

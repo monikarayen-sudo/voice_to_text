@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="{{ t.language.code }}">
+<head>
+<meta charset="utf-8" />
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Noto Sans Tamil", "Noto Sans Devanagari",
+                 "Noto Sans Arabic", "Noto Sans CJK SC", "Nirmala UI", Arial, sans-serif;
+    font-size: 11px; line-height: 1.5; color: #1a1a1a; margin: 0;
+  }
+  h1 { font-size: 18px; margin: 0 0 2px 0; }
+  h2 { font-size: 13px; margin: 18px 0 6px 0; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+  .muted { color: #555; }
+  .header { display: flex; justify-content: space-between; align-items: flex-start; }
+  .summary td { padding: 1px 10px 1px 0; vertical-align: top; }
+  .summary { border-collapse: collapse; }
+  .seg { margin: 0 0 7px 0; page-break-inside: avoid; }
+  .ts { color: #555; font-variant-numeric: tabular-nums; }
+  .speaker { font-weight: 600; }
+  .text { margin-top: 1px; }
+  .low { background: #ffe9b3; padding: 0 2px; border-radius: 2px; }
+  .lowmark { color: #92400e; font-size: 9px; }
+  .rtl { direction: rtl; unicode-bidi: plaintext; text-align: right; }
+  ul { margin: 4px 0 4px 16px; padding: 0; }
+  .tag { display: inline-block; background: #eee; border-radius: 3px; padding: 0 5px; margin: 1px; font-size: 10px; }
+  .footer { color: #777; font-size: 9px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Transcript Report</h1>
+      <div class="muted">{{ t.processing.pipeline_version }} &middot; {{ t.processing.backend }}</div>
+    </div>
+    <div class="muted" style="text-align:right;">
+      Report ID: {{ t.report_id }}<br />
+      Confidential &mdash; contains personal data
+    </div>
+  </div>
+
+  <h2>Summary</h2>
+  <table class="summary">
+    <tr>
+      <td><strong>File:</strong> {{ t.file.name }}</td>
+      <td><strong>Duration:</strong> {{ duration }}</td>
+    </tr>
+    <tr>
+      <td><strong>Date:</strong> {{ t.file.recorded_at or 'unknown' }}{% if t.file.recorded_at_source %} ({{ t.file.recorded_at_source }}){% endif %}</td>
+      <td><strong>Processed:</strong> {{ t.file.processed_at or '' }}</td>
+    </tr>
+    <tr>
+      <td><strong>Language:</strong> {{ t.language.name }} ({{ t.language.code }})</td>
+      <td><strong>LID confidence:</strong> {{ lid_conf }}</td>
+    </tr>
+    <tr>
+      <td><strong>Mixed:</strong> {{ 'Yes' if t.language.mixed else 'No' }}</td>
+      <td><strong>Overall confidence:</strong> {{ overall_conf }}</td>
+    </tr>
+    <tr>
+      <td><strong>Speakers:</strong> {{ speakers }}</td>
+      <td><strong>Low-confidence segments:</strong> {{ t.quality.low_confidence_segments }}</td>
+    </tr>
+    <tr>
+      <td colspan="2"><strong>Engine:</strong> {{ t.processing.models_used | join(', ') or 'n/a' }} ({{ t.processing.compute_type }}/{{ t.processing.device }})</td>
+    </tr>
+  </table>
+
+  <h2>Transcript</h2>
+  {% if not t.segments %}
+    <p class="muted">No speech detected.</p>
+  {% endif %}
+  {% for seg in t.segments %}
+    <div class="seg">
+      <div>
+        <span class="ts">{{ fmt(seg.start_s) }}</span>
+        {% if seg.speaker %}<span class="speaker">{{ seg.speaker }}</span>{% endif %}
+        {% if 'low_confidence' in seg.flags %}<span class="lowmark">&#9888; low confidence</span>{% endif %}
+      </div>
+      <div class="text {% if t.language.code in rtl %}rtl{% endif %}">
+        {% if 'low_confidence' in seg.flags %}<span class="low">{{ seg.text }}</span>{% else %}{{ seg.text }}{% endif %}
+      </div>
+    </div>
+  {% endfor %}
+
+  {% if t.quality.notes or t.quality.flags %}
+  <h2>Quality notes</h2>
+  <ul>
+    {% for note in t.quality.notes %}<li>{{ note }}</li>{% endfor %}
+  </ul>
+  {% if t.quality.flags %}
+    <div>{% for f in t.quality.flags %}<span class="tag">{{ f }}</span>{% endfor %}</div>
+  {% endif %}
+  {% endif %}
+
+  <h2>Processing details</h2>
+  <div class="muted">
+    Pipeline {{ t.processing.pipeline_version }} &middot;
+    {{ t.processing.models_used | join(', ') or 'n/a' }} &middot;
+    {{ t.processing.compute_type }}/{{ t.processing.device }} &middot;
+    timestamp mode: {{ t.processing.timestamp_mode }} &middot;
+    unit {{ t.processing.unit_seconds }}s / overlap {{ t.processing.overlap_seconds }}s
+    {% if t.processing.rtf is not none %}<br />RTF {{ '%.3f'|format(t.processing.rtf) }} &middot; processing {{ proc_time }}{% endif %}
+    {% if t.file.sha256 %}<br />Input SHA-256: {{ t.file.sha256 }}{% endif %}
+    <br />{{ t.processing.cost_basis }}{% if t.processing.cloud_backstop_used %} &middot; cloud backstop used (opt-in){% endif %}
+  </div>
+</body>
+</html>

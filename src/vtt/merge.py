@@ -1,0 +1,113 @@
+"""Merge per-unit ASR output into a single monotonic transcript."""
+
+from __future__ import annotations
+
+import re
+
+from .models import Segment, Word
+from .chunking import Unit
+from .asr.base import AsrSegment
+
+_SENTENCE_END = re.compile(r"[.!?。！？]$")
+
+
+def merge_units(unit_results: list[tuple[Unit, list[AsrSegment]]]) -> list[Segment]:
+    """Offset, dedupe overlaps, and enforce monotonic times across units."""
+    merged: list[Segment] = []
+    prev_text = ""
+    for unit, segs in unit_results:
+        for seg in segs:
+            text = seg.text.strip()
+            if not text:
+                continue
+            if prev_text:
+                text = dedupe_text(prev_text, text)
+            if not text:
+                continue
+
+            start = unit.start_s + seg.start_s
+            end = unit.start_s + seg.end_s
+            if end < start:
+                end = start
+            if merged and start < merged[-1].end_s:
+                if start < merged[-1].start_s:
+                    start = merged[-1].start_s
+                if end <= start:
+                    end = start + 0.01
+
+            words = [
+                Word(w=w.w, start_s=unit.start_s + w.start_s, end_s=unit.start_s + w.end_s, p=w.p)
+                for w in seg.words
+            ]
+            merged.append(
+                Segment(
+                    idx=len(merged) + 1,
+                    start_s=round(start, 3),
+                    end_s=round(end, 3),
+                    text=text,
+                    words=words,
+                    avg_logprob=seg.avg_logprob,
+                    no_speech_prob=seg.no_speech_prob,
+                    compression_ratio=seg.compression_ratio,
+                )
+            )
+            prev_text = text
+    return _join_adjacent(merged)
+
+
+def dedupe_text(prev_text: str, next_text: str, max_tokens: int = 20) -> str:
+    """Drop a duplicated prefix of next_text that repeats the tail of prev_text."""
+    prev_tokens = _tokens(prev_text)[-max_tokens:]
+    if not prev_tokens:
+        return next_text
+    next_raw = next_text.split()
+    next_tokens = _tokens(next_text)[:max_tokens]
+
+    best = 0
+    for size in range(min(len(prev_tokens), len(next_tokens)), 1, -1):
+        if prev_tokens[-size:] == next_tokens[:size]:
+            best = size
+            break
+    if best:
+        return " ".join(next_raw[best:]).strip()
+
+    # fuzzy fallback: if the next phrase starts inside the previous tail
+    try:
+        from rapidfuzz import fuzz
+
+        if next_raw and fuzz.partial_ratio(" ".join(next_raw[:8]), prev_text[-80:]) >= 92:
+            joined = " ".join(next_raw[1:]).strip()
+            if joined and _last_token(prev_text) and _tokens(joined)[:1] == _tokens(prev_text)[-1:]:
+                return joined
+    except ImportError:
+        pass
+    return next_text
+
+
+def _join_adjacent(segments: list[Segment]) -> list[Segment]:
+    """Merge segments that are very close and do not end a sentence."""
+    out: list[Segment] = []
+    for seg in segments:
+        if (
+            out
+            and out[-1].speaker == seg.speaker
+            and seg.start_s - out[-1].end_s < 0.4
+            and not _SENTENCE_END.search(out[-1].text)
+        ):
+            out[-1].text = f"{out[-1].text} {seg.text}".strip()
+            out[-1].end_s = seg.end_s
+            out[-1].words.extend(seg.words)
+            continue
+        out.append(seg)
+    for i, seg in enumerate(out, start=1):
+        seg.idx = i
+    return out
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower(), flags=re.UNICODE)
+
+
+def _last_token(text: str) -> str | None:
+    tokens = _tokens(text)
+    return tokens[-1] if tokens else None

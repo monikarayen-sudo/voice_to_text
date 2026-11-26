@@ -1,0 +1,128 @@
+"""Eval harness: run the pipeline over a manifest and report WER/CER/LID/RTF."""
+
+from __future__ import annotations
+
+import csv
+from collections import defaultdict
+from pathlib import Path
+
+from ..asr import AsrEngine
+from ..batch import _prepare_files  # reuse ingest/validation
+from ..config import Config
+from ..db import Database
+from ..models import FileRecord, FileStatus, JobRecord
+from ..pipeline import PipelineError, transcribe_file
+from ..storage import new_id
+from .manifest import load_manifest
+from .metrics import char_error_rate, word_error_rate
+
+DEFAULT_TARGETS = {"en": 0.10, "hi": 0.15, "ta": 0.15}
+
+
+def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None) -> str:
+    if models:
+        _apply_model_overrides(cfg, models)
+    items = load_manifest(manifest_path)
+    if not items:
+        return "manifest is empty"
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    db = Database(cfg.data_dir / "app.sqlite3")
+    job_id = new_id("eval")
+    db.create_job(JobRecord(id=job_id, source="cli", input_count=len(items)), config_json=cfg.model_dump_json())
+    engine = AsrEngine(cfg)
+
+    rows: list[dict] = []
+    for item in items:
+        rec = FileRecord(id=new_id("file"), job_id=job_id, original_name=item.path.name,
+                         stored_path=str(item.path), status=FileStatus.queued)
+        db.create_file(rec)
+        try:
+            transcript = transcribe_file(cfg, db, rec, engine=engine)
+            hypothesis = " ".join(s.text for s in transcript.segments).strip()
+            reference = item.reference.read_text(encoding="utf-8").strip() if item.reference and item.reference.exists() else ""
+            wer = word_error_rate(reference, hypothesis, item.language) if reference else None
+            cer = char_error_rate(reference, hypothesis, item.language) if reference else None
+            rows.append({
+                "id": item.id,
+                "language": item.language,
+                "detected": transcript.language.code,
+                "lid_correct": int(transcript.language.code == item.language),
+                "wer": wer,
+                "cer": cer,
+                "rtf": transcript.processing.rtf,
+                "processing_s": transcript.processing.processing_s,
+                "cost_usd": transcript.processing.cost_usd,
+                "condition": item.condition,
+                "hypothesis": hypothesis,
+            })
+        except PipelineError as exc:
+            rows.append({"id": item.id, "language": item.language, "detected": "error",
+                         "lid_correct": 0, "wer": None, "cer": None, "rtf": None,
+                         "processing_s": None, "cost_usd": None, "condition": item.condition,
+                         "hypothesis": f"ERROR: {exc}"})
+
+    _write_outputs(cfg, db, out_dir, job_id, rows)
+    db.close()
+    return _summary_text(out_dir, rows)
+
+
+def _apply_model_overrides(cfg: Config, models: str) -> None:
+    for part in models.split(","):
+        if ":" in part:
+            logical, model_id = part.split(":", 1)
+            cfg.asr.models[logical.strip()] = model_id.strip()
+
+
+def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: list[dict]) -> None:
+    per_file = out_dir / "per_file.csv"
+    with per_file.open("w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()) if rows else ["id"])
+        writer.writeheader()
+        writer.writerows(rows)
+
+    agg: dict[str, dict] = defaultdict(lambda: {"n": 0, "wer": [], "cer": [], "lid": 0, "rtf": []})
+    for row in rows:
+        lang = row["language"]
+        agg[lang]["n"] += 1
+        agg[lang]["lid"] += row["lid_correct"]
+        if row["wer"] is not None:
+            agg[lang]["wer"].append(row["wer"])
+        if row["cer"] is not None:
+            agg[lang]["cer"].append(row["cer"])
+        if row["rtf"] is not None:
+            agg[lang]["rtf"].append(row["rtf"])
+
+    per_lang = out_dir / "per_language.csv"
+    with per_lang.open("w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["language", "n", "wer", "cer", "lid_accuracy", "rtf", "target_wer", "pass"])
+        for lang, a in sorted(agg.items()):
+            wer = sum(a["wer"]) / len(a["wer"]) if a["wer"] else None
+            cer = sum(a["cer"]) / len(a["cer"]) if a["cer"] else None
+            rtf = sum(a["rtf"]) / len(a["rtf"]) if a["rtf"] else None
+            target = DEFAULT_TARGETS.get(lang)
+            ok = bool(wer is not None and target is not None and wer <= target)
+            writer.writerow([lang, a["n"], _f(wer), _f(cer), f"{a['lid']}/{a['n']}", _f(rtf),
+                             target if target else "", "yes" if ok else ("n/a" if target is None else "no")])
+
+
+def _summary_text(out_dir: Path, rows: list[dict]) -> str:
+    lines = [f"eval: {len(rows)} items", f"outputs: {out_dir}"]
+    by_lang: dict[str, list[dict]] = defaultdict(list)
+    for row in rows:
+        by_lang[row["language"]].append(row)
+    for lang, items in sorted(by_lang.items()):
+        wers = [i["wer"] for i in items if i["wer"] is not None]
+        lid = sum(i["lid_correct"] for i in items)
+        avg = sum(wers) / len(wers) if wers else None
+        target = DEFAULT_TARGETS.get(lang)
+        flag = ""
+        if avg is not None and target is not None:
+            flag = "PASS" if avg <= target else "ABOVE TARGET"
+        lines.append(f"  {lang}: n={len(items)}, WER={_f(avg)}, LID={lid}/{len(items)} {flag}")
+    return "\n".join(lines)
+
+
+def _f(value) -> str:
+    return f"{value:.3f}" if isinstance(value, (int, float)) else ""

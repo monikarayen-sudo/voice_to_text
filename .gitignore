@@ -1,0 +1,32 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.env
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---- Project data (never commit audio, models, reports) ----
+data/
+reports/
+results/
+models/
+eval/audio/
+*.sqlite3
+
+# ---- Large bundled assets ----
+assets/fonts/*.ttf
+assets/fonts/*.otf
+
+# ---- OS / IDE ----
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

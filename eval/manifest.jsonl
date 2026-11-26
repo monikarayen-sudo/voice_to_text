@@ -1,0 +1,15 @@
+{"id":"en_01","path":"audio/en_01.wav","language":"en","reference":"references/en_01.txt","condition":"clear","speakers":1,"duration_s":95,"license":"consented"}
+{"id":"en_02","path":"audio/en_02.wav","language":"en","reference":"references/en_02.txt","condition":"conversational","speakers":2,"duration_s":120,"license":"consented"}
+{"id":"ta_01","path":"audio/ta_01.wav","language":"ta","reference":"references/ta_01.txt","condition":"clear","speakers":1,"duration_s":120,"license":"consented"}
+{"id":"ta_02","path":"audio/ta_02.wav","language":"ta","reference":"references/ta_02.txt","condition":"conversational","speakers":2,"duration_s":140,"license":"consented"}
+{"id":"hi_01","path":"audio/hi_01.wav","language":"hi","reference":"references/hi_01.txt","condition":"clear","speakers":1,"duration_s":110,"license":"consented"}
+{"id":"hi_02","path":"audio/hi_02.wav","language":"hi","reference":"references/hi_02.txt","condition":"conversational","speakers":2,"duration_s":130,"license":"consented"}
+{"id":"es_01","path":"audio/es_01.wav","language":"es","reference":"references/es_01.txt","condition":"clear","speakers":1,"duration_s":100,"license":"cc-by-fleurs"}
+{"id":"fr_01","path":"audio/fr_01.wav","language":"fr","reference":"references/fr_01.txt","condition":"clear","speakers":1,"duration_s":100,"license":"cc-by-fleurs"}
+{"id":"de_01","path":"audio/de_01.wav","language":"de","reference":"references/de_01.txt","condition":"clear","speakers":1,"duration_s":100,"license":"cc-by-fleurs"}
+{"id":"pt_01","path":"audio/pt_01.wav","language":"pt","reference":"references/pt_01.txt","condition":"clear","speakers":1,"duration_s":100,"license":"cc-by-fleurs"}
+{"id":"it_01","path":"audio/it_01.wav","language":"it","reference":"references/it_01.txt","condition":"clear","speakers":1,"duration_s":100,"license":"cc-by-fleurs"}
+{"id":"ar_01","path":"audio/ar_01.wav","language":"ar","reference":"references/ar_01.txt","condition":"clear","speakers":1,"duration_s":100,"license":"cc-by-fleurs"}
+{"id":"zh_01","path":"audio/zh_01.wav","language":"zh","reference":"references/zh_01.txt","condition":"clear","speakers":1,"duration_s":100,"license":"cc-by-fleurs"}
+{"id":"mixed_enta_01","path":"audio/mixed_enta_01.wav","language":"ta","languages":["ta","en"],"reference":"references/mixed_enta_01.txt","condition":"code-switch","speakers":2,"duration_s":150,"license":"consented"}
+{"id":"mixed_enhi_01","path":"audio/mixed_enhi_01.wav","language":"hi","languages":["hi","en"],"reference":"references/mixed_enhi_01.txt","condition":"code-switch","speakers":2,"duration_s":150,"license":"consented"}

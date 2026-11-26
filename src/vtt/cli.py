@@ -49,6 +49,7 @@ def transcribe(
     out: Path | None = typer.Option(None, "--out", "-o", help="Output directory for reports."),
     language: str | None = typer.Option(None, "--language", "-l", help="Override language (en, ta, hi, es, ...)."),
     allow_cloud: bool = typer.Option(False, "--allow-cloud", help="Allow the opt-in cloud backstop (eligible languages only)."),
+    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest, 5 = default)."),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
     """Transcribe one or more files and write one PDF + one TXT report each."""
@@ -57,6 +58,8 @@ def transcribe(
     cfg = _load(config)
     if out:
         cfg.app.output_dir = out
+    if beam:
+        cfg.asr.beam_size = beam
     for p in paths:
         if not p.exists():
             typer.echo(f"not found: {p}", err=True)
@@ -73,6 +76,7 @@ def batch(
     language: str | None = typer.Option(None, "--language", "-l"),
     allow_cloud: bool = typer.Option(False, "--allow-cloud"),
     resume: str | None = typer.Option(None, "--resume", help="Resume a job id (retries non-done files)."),
+    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest, 5 = default)."),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
     """Process many files with per-file error isolation."""
@@ -81,6 +85,8 @@ def batch(
     cfg = _load(config)
     if out:
         cfg.app.output_dir = out
+    if beam:
+        cfg.asr.beam_size = beam
     result = run_batch(
         cfg, paths, recursive=recursive, allow_cloud=allow_cloud, language=language, resume_job=resume
     )
@@ -150,12 +156,15 @@ def eval(
     manifest: Path = typer.Option(..., "--manifest", help="Eval manifest JSONL."),
     out: Path = typer.Option(Path("results"), "--out"),
     models: str | None = typer.Option(None, "--models", help="Optional model overrides, e.g. en:large-v3-turbo,ta:..."),
+    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest, 5 = default)."),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
     """Run the accuracy harness (WER/CER/LID/RTF)."""
     from .eval.run import run_eval
 
     cfg = _load(config)
+    if beam:
+        cfg.asr.beam_size = beam
     summary = run_eval(cfg, manifest, out, models)
     typer.echo(summary)
 

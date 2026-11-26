@@ -16,7 +16,7 @@ from .asr import AsrEngine, AsrError, route
 from .asr.base import AsrSegment
 from .audio import DecodeError, decode_to_wav, load_waveform
 from .chunking import Unit, build_units
-from .confidence import annotate_segment
+from .confidence import annotate_segment, compression_threshold
 from .config import Config
 from .db import Database
 from .ingest import IngestError, validate
@@ -100,7 +100,7 @@ def transcribe_file(
         # --- Stage 4/5: chunk + ASR ---
         units = build_units(regions, rt.timestamp_mode, cfg.chunking.max_seconds, cfg.chunking.overlap_seconds)
         unit_results, model_fallback, model_used = _run_asr(
-            cfg, engine, waveform, units, rt, db, rec, cancel, progress
+            cfg, engine, waveform, units, rt, db, rec, cancel, progress, lid.code
         )
 
         # --- confidence ---
@@ -203,12 +203,16 @@ def transcribe_file(
         raise PipelineError("pipeline", "internal_error", str(exc)) from exc
 
 
-def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress):
+def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, language):
     unit_results: list[tuple[Unit, list[AsrSegment]]] = []
     model_fallback = False
     model_used = rt.model_id
     total = max(1, len(units))
     sr = 16000
+    # Script-aware decoder fallback threshold: Indic/Arabic/CJK text has a naturally
+    # higher compression ratio, and the default 2.4 makes faster-whisper re-decode many
+    # times at rising temperature (slow + hallucination-prone).
+    crt = compression_threshold(cfg, language)
     for i, unit in enumerate(units):
         if cancel and cancel.is_set():
             raise PipelineError("asr", "cancelled", "cancelled by user")
@@ -217,10 +221,13 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress):
             continue
         word_ts = rt.timestamp_mode == "word"
         try:
-            result = engine.transcribe(chunk, logical=rt.logical, language=rt.language_hint, word_timestamps=word_ts)
+            result = engine.transcribe(
+                chunk, logical=rt.logical, language=rt.language_hint,
+                word_timestamps=word_ts, compression_ratio_threshold=crt,
+            )
         except AsrError:
             # degrade, don't fail: retry with the base model
-            result = _fallback_transcribe(cfg, engine, chunk, rt, word_ts)
+            result = _fallback_transcribe(cfg, engine, chunk, rt, word_ts, crt)
             model_fallback = True
             model_used = result.model_name
         if not result.segments and rt.timestamp_mode == "vad_region":
@@ -258,12 +265,16 @@ def _min_avg_logprob(segments: list[AsrSegment]) -> float | None:
     return min(vals) if vals else None
 
 
-def _fallback_transcribe(cfg, engine, chunk, rt, word_ts):
+def _fallback_transcribe(cfg, engine, chunk, rt, word_ts, crt=None):
     from .asr import AsrError
 
     for logical in ("base", "en"):
         try:
-            return engine.transcribe(chunk, logical=logical, language="en" if logical == "en" else None, word_timestamps=word_ts)
+            return engine.transcribe(
+                chunk, logical=logical,
+                language="en" if logical == "en" else None,
+                word_timestamps=word_ts, compression_ratio_threshold=crt,
+            )
         except AsrError:
             continue
     raise AsrError("all local models failed")

@@ -54,6 +54,7 @@ class AsrEngine:
         logical: str,
         language: str | None,
         word_timestamps: bool,
+        compression_ratio_threshold: float | None = None,
     ) -> AsrResult:
         model_id = self._resolve(logical)
         if logical == "ta_fallback" or logical not in self.cfg.asr.models:
@@ -64,6 +65,11 @@ class AsrEngine:
         except Exception as exc:  # noqa: BLE001
             raise AsrError(f"could not load model {model_id}: {exc}") from exc
 
+        crt = (
+            compression_ratio_threshold
+            if compression_ratio_threshold is not None
+            else self.cfg.asr.compression_ratio_threshold
+        )
         try:
             segments_iter, info = model.transcribe(
                 samples,
@@ -73,7 +79,7 @@ class AsrEngine:
                 condition_on_previous_text=self.cfg.asr.condition_on_previous_text,
                 word_timestamps=word_timestamps,
                 no_speech_threshold=self.cfg.asr.no_speech_threshold,
-                compression_ratio_threshold=self.cfg.asr.compression_ratio_threshold,
+                compression_ratio_threshold=crt,
                 vad_filter=False,
             )
             segments = [_to_segment(s, word_timestamps) for s in segments_iter]

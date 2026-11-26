@@ -23,6 +23,8 @@ from vtt.storage import ensure_dirs  # noqa: E402
 
 LANG_HINTS = {"en": "en", "ta": "ta", "hi": "hi", "base": None, "en_hi": None}
 WORD_TS = {"en": True, "ta": False, "hi": False, "base": True, "en_hi": True}
+# script-aware decoder fallback threshold (see vtt.confidence.compression_threshold)
+CRT = {"ta": 3.0, "hi": 3.0, "ar": 3.0, "zh": 3.0}
 
 
 def load_audio(path: Path | None, seconds: float, sr: int = 16000) -> np.ndarray:
@@ -53,6 +55,7 @@ def main() -> int:
     parser.add_argument("--audio", type=Path, default=None)
     parser.add_argument("--seconds", type=float, default=300.0)
     parser.add_argument("--logicals", nargs="*", default=["en", "ta", "hi", "base"])
+    parser.add_argument("--beam", type=int, default=None, help="Override beam size.")
     args = parser.parse_args()
 
     cfg = load_config()
@@ -77,7 +80,8 @@ def main() -> int:
         t1 = time.perf_counter()
         segments, _info = model.transcribe(
             wav, language=LANG_HINTS.get(logical), word_timestamps=WORD_TS.get(logical, True),
-            beam_size=cfg.asr.beam_size, vad_filter=False,
+            beam_size=args.beam if args.beam else cfg.asr.beam_size, vad_filter=False,
+            compression_ratio_threshold=CRT.get(logical, cfg.asr.compression_ratio_threshold),
         )
         segs = list(segments)
         proc_s = time.perf_counter() - t1

@@ -25,7 +25,7 @@ class StubEngine:
     def detect_language(self, samples, logical="base"):
         return self.code, 0.99
 
-    def transcribe(self, samples, logical, language, word_timestamps):
+    def transcribe(self, samples, logical, language, word_timestamps, compression_ratio_threshold=None):
         dur = len(samples) / 16000.0
         return AsrResult(
             segments=[AsrSegment(0.0, max(dur, 0.1), "hello world from the stub engine")],
@@ -87,7 +87,7 @@ def test_pipeline_reports_low_confidence_flag(cfg, tmp_path):
     _write_wav(wav)
 
     class LowConfEngine(StubEngine):
-        def transcribe(self, samples, logical, language, word_timestamps):
+        def transcribe(self, samples, logical, language, word_timestamps, compression_ratio_threshold=None):
             dur = len(samples) / 16000.0
             return AsrResult(
                 segments=[AsrSegment(0.0, max(dur, 0.1), "mumble mumble",

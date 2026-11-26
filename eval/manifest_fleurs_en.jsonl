@@ -1,0 +1,10 @@
+﻿{"id":"en_00","path":"audio/en_00.wav","language":"en","reference":"references/en_00.txt","condition":"clear","speakers":1,"duration_s":6.5,"license":"cc-by-4.0"}
+{"id":"en_01","path":"audio/en_01.wav","language":"en","reference":"references/en_01.txt","condition":"clear","speakers":1,"duration_s":16.4,"license":"cc-by-4.0"}
+{"id":"en_02","path":"audio/en_02.wav","language":"en","reference":"references/en_02.txt","condition":"clear","speakers":1,"duration_s":7.9,"license":"cc-by-4.0"}
+{"id":"en_03","path":"audio/en_03.wav","language":"en","reference":"references/en_03.txt","condition":"clear","speakers":1,"duration_s":4.1,"license":"cc-by-4.0"}
+{"id":"en_04","path":"audio/en_04.wav","language":"en","reference":"references/en_04.txt","condition":"clear","speakers":1,"duration_s":4.9,"license":"cc-by-4.0"}
+{"id":"en_05","path":"audio/en_05.wav","language":"en","reference":"references/en_05.txt","condition":"clear","speakers":1,"duration_s":4.4,"license":"cc-by-4.0"}
+{"id":"en_06","path":"audio/en_06.wav","language":"en","reference":"references/en_06.txt","condition":"clear","speakers":1,"duration_s":6.8,"license":"cc-by-4.0"}
+{"id":"en_07","path":"audio/en_07.wav","language":"en","reference":"references/en_07.txt","condition":"clear","speakers":1,"duration_s":10.0,"license":"cc-by-4.0"}
+{"id":"en_08","path":"audio/en_08.wav","language":"en","reference":"references/en_08.txt","condition":"clear","speakers":1,"duration_s":9.3,"license":"cc-by-4.0"}
+{"id":"en_09","path":"audio/en_09.wav","language":"en","reference":"references/en_09.txt","condition":"clear","speakers":1,"duration_s":9.5,"license":"cc-by-4.0"}

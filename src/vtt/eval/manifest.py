@@ -23,7 +23,7 @@ class EvalItem:
 def load_manifest(path: Path) -> list[EvalItem]:
     items: list[EvalItem] = []
     base = path.parent
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue

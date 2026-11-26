@@ -29,21 +29,26 @@ _First measured numbers (26 Nov 2026). Tamil/Hindi/base pending model conversion
 
 | language | local model | n | WER | CER | LID | RTF | note |
 |---|---|---|---|---|---|---|---|
-| en | large-v3-turbo | 1 (spot) | ~0% on a clean TTS clip | - | manual | 0.19 (300 s) | accurate end-to-end run |
-| ta | whisper-tamil-medium | | | | | | pending download/convert |
-| hi | whisper-hindi-medium | | | | | | pending download/convert |
-| es..zh | large-v3 | | | | | | pending download |
+| en | large-v3-turbo | 10 (FLEURS val) | **0.097** | 0.044 | 10/10 | 0.19 (300 s) | **PASS** vs ≤10% |
+| ta | whisper-tamil-medium | | | | | | pending conversion |
+| hi | whisper-hindi-medium | | | | | | pending conversion |
+| es..zh | large-v3 | | | | | | pending |
 | en–ta / en–hi | mixed models | | | | | | best-effort |
+
+Eval set: `google/fleurs` validation split, 10 clips per language, human reference text,
+CC-BY-4.0 (eval only). Harness: `vtt eval --manifest eval/manifest_fleurs.jsonl`.
 
 ### Performance (measured on the demo laptop, CPU int8, 16 threads)
 
 | model | audio | load s | process s | RTF | peak RAM |
 |---|---|---|---|---|---|
 | large-v3-turbo (en) | 300 s | 4.6 | 55.9 | **0.19** | 1.03 GB |
+| large-v3 (base / extended) | 300 s | 6.9 | 99.9 | **0.33** | 1.74 GB |
 
-Target RTF ≤ 0.75 (stretch 0.5): **met** for English. RTF for a 1-hour file is estimated
-≈ 0.19 → well under the 45-minute target. Note: RTF on very short files includes model load
-time, so short-clip RTF is higher than the steady-state figure above.
+Target RTF ≤ 0.75 (stretch 0.5): **met** for English and the extended-language model. Estimated
+1-hour times at these rates: en ≈ 11 min, extended ≈ 20 min — both under the 45-minute target.
+Note: RTF on very short files includes model load time, so short-clip RTF is higher than the
+steady-state figures above.
 
 ### Report rendering
 

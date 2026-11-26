@@ -1,4 +1,3 @@
-from pathlib import Path
 
 from vtt.storage import atomic_write_text, safe_stem, unique_path
 

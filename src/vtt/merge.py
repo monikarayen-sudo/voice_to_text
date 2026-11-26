@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import re
 
-from .models import Segment, Word
-from .chunking import Unit
 from .asr.base import AsrSegment
+from .chunking import Unit
+from .models import Segment, Word
 
 _SENTENCE_END = re.compile(r"[.!?。！？]$")
 

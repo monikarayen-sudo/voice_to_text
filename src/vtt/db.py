@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
-from .models import FileRecord, FileStatus, JobRecord, JobStatus, Segment
+from .models import FileRecord, FileStatus, JobRecord, Segment
 from .storage import now_iso
 
 SCHEMA = """

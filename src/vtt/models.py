@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class FileStatus(str, Enum):
+class FileStatus(StrEnum):
     queued = "queued"
     decoding = "decoding"
     transcribing = "transcribing"
@@ -18,7 +18,7 @@ class FileStatus(str, Enum):
     cancelled = "cancelled"
 
 
-class JobStatus(str, Enum):
+class JobStatus(StrEnum):
     queued = "queued"
     running = "running"
     completed = "completed"

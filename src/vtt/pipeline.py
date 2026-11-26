@@ -7,12 +7,12 @@ from __future__ import annotations
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
 from . import PIPELINE_VERSION
-from .asr import AsrError, AsrEngine, route
+from .asr import AsrEngine, AsrError, route
 from .asr.base import AsrSegment
 from .audio import DecodeError, decode_to_wav, load_waveform
 from .chunking import Unit, build_units
@@ -20,7 +20,8 @@ from .confidence import annotate_segment
 from .config import Config
 from .db import Database
 from .ingest import IngestError, validate
-from .lid import LANG_NAMES, detect as detect_language
+from .lid import LANG_NAMES
+from .lid import detect as detect_language
 from .logging import file_logger
 from .merge import merge_units
 from .models import (
@@ -270,8 +271,8 @@ def _fallback_transcribe(cfg, engine, chunk, rt, word_ts):
 
 def _try_cloud_backstop(cfg, rec, language, db, log) -> bool:
     """Attempt the cloud backstop. Never raises; records errors and returns success."""
-    from .asr.sarvam_cloud import SarvamBackend
     from .asr.openai_cloud import OpenAIBackend
+    from .asr.sarvam_cloud import SarvamBackend
 
     for backend in (SarvamBackend(cfg), OpenAIBackend(cfg)):
         try:

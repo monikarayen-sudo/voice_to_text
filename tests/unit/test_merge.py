@@ -12,7 +12,7 @@ def test_offset_and_monotonic():
     assert [s.idx for s in segs] == [1, 2]
     assert segs[0].start_s == 0.0
     assert segs[1].start_s == 6.0
-    for a, b in zip(segs, segs[1:]):
+    for a, b in zip(segs, segs[1:], strict=False):
         assert a.end_s <= b.start_s + 1e-6
 
 

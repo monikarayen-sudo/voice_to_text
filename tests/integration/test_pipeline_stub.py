@@ -11,7 +11,7 @@ import pytest
 from vtt.asr.base import AsrResult, AsrSegment
 from vtt.config import load_config
 from vtt.db import Database
-from vtt.models import FileRecord, FileStatus
+from vtt.models import FileRecord, FileStatus, JobRecord
 from vtt.pipeline import transcribe_file
 from vtt.storage import ensure_dirs
 
@@ -60,6 +60,7 @@ def test_pipeline_writes_txt_and_json(cfg, tmp_path):
     _write_wav(wav)
 
     db = Database(cfg.data_dir / "app.sqlite3")
+    db.create_job(JobRecord(id="job_test", source="test", input_count=1))
     rec = FileRecord(id="file_test", job_id="job_test", original_name="clip.wav",
                      stored_path=str(wav), status=FileStatus.queued)
     db.create_file(rec)
@@ -95,6 +96,7 @@ def test_pipeline_reports_low_confidence_flag(cfg, tmp_path):
             )
 
     db = Database(cfg.data_dir / "app.sqlite3")
+    db.create_job(JobRecord(id="job2", source="test", input_count=1))
     rec = FileRecord(id="f2", job_id="job2", original_name="clip.wav",
                      stored_path=str(wav), status=FileStatus.queued)
     db.create_file(rec)

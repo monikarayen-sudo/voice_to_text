@@ -1,4 +1,4 @@
-from vtt.config import Config, load_config
+from vtt.config import load_config
 
 
 def test_defaults_load():

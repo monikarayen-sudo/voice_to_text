@@ -9,26 +9,35 @@ from __future__ import annotations
 import re
 import unicodedata
 
-_PUNCT = re.compile(r"[^\w\s]", flags=re.UNICODE)
-_LATIN = re.compile(r"[a-z]", flags=re.ASCII)
+# Keep letters (L), combining marks (M), numbers (N) and spaces. Remove punctuation (P)
+# and symbols (S) only. This preserves Devanagari matras/nuktas, Tamil combining marks
+# and Arabic diacritics, which a `[^\w\s]` filter would wrongly delete.
+
+
+def _strip_punct(text: str) -> str:
+    out: list[str] = []
+    for ch in text:
+        category = unicodedata.category(ch)
+        if category[0] in ("P", "S"):
+            out.append(" ")
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def normalize(text: str, language: str | None = None) -> str:
     text = unicodedata.normalize("NFC", text)
-    text = _PUNCT.sub(" ", text)
+    text = _strip_punct(text)
     text = re.sub(r"\s+", " ", text).strip()
-    # lowercase Latin words only; leave Indic/Arabic/CJK scripts untouched
     if language in (None, "en", "es", "fr", "de", "pt", "it"):
         text = text.lower()
     else:
-        text = " ".join(
-            w.lower() if _LATIN.search(w) and not _has_non_latin(w) else w for w in text.split()
-        )
+        text = " ".join(w.lower() if _is_latin_word(w) else w for w in text.split())
     return text
 
 
-def _has_non_latin(word: str) -> bool:
-    return any(ord(c) > 0x024F for c in word)
+def _is_latin_word(word: str) -> bool:
+    return any(c.isalpha() for c in word) and all(ord(c) <= 0x024F for c in word)
 
 
 def word_error_rate(reference: str, hypothesis: str, language: str | None = None) -> float:

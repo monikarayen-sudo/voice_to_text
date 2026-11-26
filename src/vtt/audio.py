@@ -13,9 +13,10 @@ class DecodeError(Exception):
 
 def decode_to_wav(src: Path, dest: Path, target_sr: int = TARGET_SR) -> Path:
     """Decode any supported container's audio to 16 kHz mono PCM s16le WAV."""
+    import wave
+
     import av
     import numpy as np
-    import wave
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -48,8 +49,9 @@ def decode_to_wav(src: Path, dest: Path, target_sr: int = TARGET_SR) -> Path:
 
 def load_waveform(wav_path: Path, target_sr: int = TARGET_SR):
     """Load a 16 kHz mono WAV as float32 numpy in [-1, 1]."""
-    import numpy as np
     import wave
+
+    import numpy as np
 
     with wave.open(str(wav_path), "rb") as wf:
         if wf.getframerate() != target_sr:

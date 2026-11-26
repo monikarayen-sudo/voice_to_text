@@ -12,8 +12,8 @@ from ..models import (
     LanguageInfo,
     ProcessingInfo,
     QualityInfo,
-    Speaker,
     Segment,
+    Speaker,
     Transcript,
 )
 from ..storage import atomic_write_text

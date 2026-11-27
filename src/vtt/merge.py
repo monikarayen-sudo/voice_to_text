@@ -11,12 +11,15 @@ from .models import Segment, Word
 _SENTENCE_END = re.compile(r"[.!?。！？]$")
 
 
-def collapse_repeats(text: str, min_tokens: int = 3) -> str:
+def collapse_repeats(text: str, min_tokens: int = 3, similarity: float = 0.85) -> str:
     """Collapse a segment that repeats its own opening span (Whisper loop artefact).
 
-    Detects the first split point where the tail is an exact prefix of the head and
-    keeps only the head, e.g. "A A(truncated)" -> "A". Kept deliberately conservative:
-    a fuzzy match risks truncating legitimate repeated content.
+    Keeps only the head. An exact match collapses at any length >= `min_tokens`; a
+    near-exact repeat (>=85% of tokens equal, at least 8 tokens long) also collapses,
+    because the fine-tunes reproduce a loop with one or two words differing
+    (`பைசண்டன்` / `பைசண்டைன்`), which the exact rule missed. The fuzzy branch is
+    deliberately conservative: a genuinely different second sentence scores far lower,
+    so real content is not truncated.
     """
     tokens = text.split()
     n = len(tokens)
@@ -24,9 +27,20 @@ def collapse_repeats(text: str, min_tokens: int = 3) -> str:
         return text
     for size in range(min_tokens, n):
         tail = tokens[size:]
-        if len(tail) >= min_tokens and tokens[: len(tail)] == tail:
+        if len(tail) < min_tokens:
+            continue
+        head = tokens[: len(tail)]
+        if head == tail:
+            return " ".join(tokens[:size])
+        if len(tail) >= 8 and _ratio(head, tail) >= similarity:
             return " ".join(tokens[:size])
     return text
+
+
+def _ratio(a: list[str], b: list[str]) -> float:
+    import difflib
+
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
 
 
 def merge_units(unit_results: list[tuple[Unit, list[AsrSegment]]]) -> list[Segment]:

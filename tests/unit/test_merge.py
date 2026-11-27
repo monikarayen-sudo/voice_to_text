@@ -36,3 +36,21 @@ def test_collapse_repeats_leaves_normal_text():
     text = "hello world this is a normal sentence"
     assert collapse_repeats(text) == text
 
+
+def test_collapse_repeats_handles_one_wrong_word():
+    # the Tamil fine-tune repeats a sentence with a single differing word
+    head = "தொடக்கத்தில் கிழக்கின் பைசண்டன் கலாச்சாரத்தால் ஆடைகளில் பெரிய தாக்கம் ஏற்பட்டது"
+    tail = "தொடக்கத்தில் கிழக்கின் பைசண்டைன் கலாச்சாரத்தால் ஆடைகளில் பெரிய தாக்கம் ஏற்பட்டது"
+    assert collapse_repeats(f"{head} {tail}") == head
+
+
+def test_collapse_repeats_keeps_similar_but_different_sentences():
+    text = ("the order number is 4729138 and the delivery is tomorrow "
+            "the order number is 5140859 and the delivery is friday")
+    assert collapse_repeats(text) == text
+
+
+def test_collapse_repeats_does_not_touch_short_repeats():
+    text = "yes yes yes"
+    assert collapse_repeats(text) == text
+

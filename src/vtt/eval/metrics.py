@@ -13,6 +13,9 @@ import unicodedata
 # and symbols (S) only. This preserves Devanagari matras/nuktas, Tamil combining marks
 # and Arabic diacritics, which a `[^\w\s]` filter would wrongly delete.
 
+# Scripts written without spaces: whitespace is removed before scoring (CER is primary).
+UNSPACED_LANGS = {"zh", "ja", "yue"}
+
 
 def _strip_punct(text: str) -> str:
     out: list[str] = []
@@ -29,7 +32,12 @@ def normalize(text: str, language: str | None = None) -> str:
     text = unicodedata.normalize("NFC", text)
     text = _strip_punct(text)
     text = re.sub(r"\s+", " ", text).strip()
-    if language in (None, "en", "es", "fr", "de", "pt", "it"):
+    if language in UNSPACED_LANGS:
+        # Chinese/Japanese are written without spaces; some references (FLEURS zh)
+        # come space-separated per character, which would make every hypothesis a
+        # single "word" and inflate both WER and CER by ~50%.
+        text = re.sub(r"\s+", "", text)
+    elif language in (None, "en", "es", "fr", "de", "pt", "it"):
         text = text.lower()
     else:
         text = " ".join(w.lower() if _is_latin_word(w) else w for w in text.split())

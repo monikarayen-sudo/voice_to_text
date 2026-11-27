@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import numpy as np  # noqa: E402
 
-from vtt.audio import decode_to_wav, load_waveform  # noqa: E402
+from vtt.audio import decode_to_wav, load_waveform, normalize_gain  # noqa: E402
 
 # Alternating speaker turns; each pattern is a list of language codes.
 PATTERNS = [
@@ -78,7 +78,10 @@ def main() -> int:
                 # everything to 16 kHz mono PCM s16le.
                 normalized = args.cache_dir / f"{clip.stem}.wav"
                 decode_to_wav(clip, normalized)
-                pieces.append(load_waveform(normalized))
+                # FLEURS clips differ by up to ~40 dB between files. Level each turn so
+                # the clip tests code-switching, not a level jump that energy-based VAD
+                # (correctly) treats as silence.
+                pieces.append(normalize_gain(load_waveform(normalized), target_peak=0.7))
                 pieces.append(np.zeros(int(args.gap * 16000), dtype=np.float32))
                 texts.append(ref.read_text(encoding="utf-8").strip())
 

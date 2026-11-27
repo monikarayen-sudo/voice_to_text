@@ -34,7 +34,7 @@ class VADConfig(BaseModel):
 
     min_silence_ms: int = 500
     min_speech_ms: int = 250
-    speech_pad_ms: int = 200
+    speech_pad_ms: int = 400
 
 
 class ChunkingConfig(BaseModel):
@@ -60,9 +60,10 @@ class AsrConfig(BaseModel):
     models: dict[str, str] = Field(default_factory=dict)
     timestamp_mode: dict[str, str] = Field(default_factory=dict)
     # How mixed en+ta / en+hi audio is decoded:
-    #   base_per_chunk - base Whisper with per-unit language auto-detection (default)
-    #   indic_model    - force the Tamil/Hindi fine-tune (Tamil script for English words)
-    mixed_strategy: str = "base_per_chunk"
+    #   per_unit_route - each VAD unit is decoded by the model for its own language (default)
+    #   base_per_chunk - base Whisper with per-unit auto language detection
+    #   indic_model    - force the Tamil/Hindi fine-tune (all text in that script)
+    mixed_strategy: str = "per_unit_route"
 
 
 class LanguagesConfig(BaseModel):

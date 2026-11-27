@@ -35,9 +35,10 @@ asr:
     base: word
     en_hi: word
   # Mixed en+ta / en+hi decoding:
-  #   base_per_chunk = base model, each VAD unit auto-detects its own language
+  #   per_unit_route = each VAD unit decoded by the model for its own language (default)
+  #   base_per_chunk = base model, each unit auto-detects its own language
   #   indic_model    = force the Tamil/Hindi fine-tune (all text in that script)
-  mixed_strategy: base_per_chunk
+  mixed_strategy: per_unit_route
 
 languages:
   priority: [en, ta, hi]
@@ -54,7 +55,7 @@ chunking:
   vad:
     min_silence_ms: 500
     min_speech_ms: 250
-    speech_pad_ms: 200
+    speech_pad_ms: 400             # round each region by 400 ms; trimming a word costs accuracy
 
 lid:
   strategy: whisper-aggregate

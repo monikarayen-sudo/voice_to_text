@@ -14,7 +14,7 @@ from pathlib import Path
 from . import PIPELINE_VERSION
 from .asr import AsrEngine, AsrError, route
 from .asr.base import AsrSegment
-from .audio import DecodeError, decode_to_wav, load_waveform
+from .audio import DecodeError, decode_to_wav, load_waveform, normalize_gain
 from .chunking import Unit, build_units
 from .confidence import annotate_segment, compression_threshold
 from .config import Config
@@ -76,6 +76,10 @@ def transcribe_file(
         decode_to_wav(src, wav)
         waveform = load_waveform(wav)
         duration_s = len(waveform) / 16000.0
+        # Quiet recordings: VAD is energy-based and misses speech below ~-40 dBFS,
+        # which silently dropped whole sentences. Gain is a global scalar, so the
+        # transcript is unchanged apart from level.
+        waveform = normalize_gain(waveform)
         db.update_file(
             rec.id, duration_s=duration_s, container=probe.container,
             audio_codec=probe.audio_codec, progress=0.08,
@@ -98,15 +102,27 @@ def transcribe_file(
         )
 
         # --- Stage 4/5: chunk + ASR ---
-        units = build_units(regions, rt.timestamp_mode, cfg.chunking.max_seconds, cfg.chunking.overlap_seconds)
-        unit_results, model_fallback, model_used = _run_asr(
+        # Code-mixed audio is decoded per VAD region so each speaker turn can be
+        # detected in its own language; nothing else needs that split.
+        units = build_units(
+            regions, rt.timestamp_mode, cfg.chunking.max_seconds,
+            cfg.chunking.overlap_seconds, per_region=rt.logical in {"en+ta", "en_hi"},
+        )
+        unit_results, model_fallback, models_used = _run_asr(
             cfg, engine, waveform, units, rt, db, rec, cancel, progress, lid.code
         )
 
         # --- confidence ---
         segments = merge_units(unit_results)
+        # Mixed audio contains Indic script, so score compression ratios against that
+        # script's threshold even when the primary detected language is English.
+        conf_lang = lid.code
+        if rt.logical == "en+ta":
+            conf_lang = "ta"
+        elif rt.logical == "en_hi":
+            conf_lang = "hi"
         for seg in segments:
-            annotate_segment(seg, cfg, language=lid.code)
+            annotate_segment(seg, cfg, language=conf_lang)
 
         cloud_used = False
         if (
@@ -116,7 +132,7 @@ def transcribe_file(
         ):
             cloud_used = _try_cloud_backstop(cfg, rec, lid.code, db, log)
             if cloud_used:
-                model_used = f"cloud:{cfg.cloud.provider}:{cfg.cloud.model}"
+                models_used = [f"cloud:{cfg.cloud.provider}:{cfg.cloud.model}"]
 
         # --- Stage 7/8: quality + report ---
         unsupported = lid.code not in (cfg.languages.priority + cfg.languages.extended)
@@ -134,7 +150,7 @@ def transcribe_file(
         rtf = processing_s / duration_s if duration_s else None
         processing = ProcessingInfo(
             pipeline_version=PIPELINE_VERSION,
-            models_used=[model_used],
+            models_used=models_used,
             timestamp_mode=rt.timestamp_mode,
             compute_type=cfg.asr.compute_type,
             device=cfg.asr.device,
@@ -206,7 +222,7 @@ def transcribe_file(
 def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, language):
     unit_results: list[tuple[Unit, list[AsrSegment]]] = []
     model_fallback = False
-    model_used = rt.model_id
+    models_used: list[str] = []
     total = max(1, len(units))
     sr = 16000
     # Script-aware decoder fallback threshold: Indic/Arabic/CJK text has a naturally
@@ -219,31 +235,58 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, langua
     elif rt.logical == "en_hi":
         crt_lang = "hi"
     crt = compression_threshold(cfg, crt_lang)
+    per_unit = rt.logical in {"en+ta", "en_hi"} and cfg.asr.mixed_strategy not in {
+        "indic_model", "base_per_chunk"
+    }
     for i, unit in enumerate(units):
         if cancel and cancel.is_set():
             raise PipelineError("asr", "cancelled", "cancelled by user")
         chunk = waveform[int(unit.start_s * sr): int(unit.end_s * sr)]
         if chunk.size == 0:
             continue
-        word_ts = rt.timestamp_mode == "word"
+        if per_unit:
+            logical, hint = _mixed_unit_route(engine, chunk, cfg, rt)
+        else:
+            logical, hint = rt.model_key, rt.language_hint
+        word_ts = (not per_unit) and rt.timestamp_mode == "word"
         try:
             result = engine.transcribe(
-                chunk, logical=rt.model_key, language=rt.language_hint,
+                chunk, logical=logical, language=hint,
                 word_timestamps=word_ts, compression_ratio_threshold=crt,
             )
         except AsrError:
             # degrade, don't fail: retry with the base model
             result = _fallback_transcribe(cfg, engine, chunk, rt, word_ts, crt)
             model_fallback = True
-            model_used = result.model_name
-        if not result.segments and rt.timestamp_mode == "vad_region":
-            # region-timestamp models return the region span even for short text
-            pass
+        if result.model_name not in models_used:
+            models_used.append(result.model_name)
         unit_results.append((unit, _retime_region(result.segments, unit, rt)))
         if progress:
             progress(0.12 + 0.80 * (i + 1) / total)
         db.update_file(rec.id, status=FileStatus.transcribing, progress=round(0.12 + 0.80 * (i + 1) / total, 3))
-    return unit_results, model_fallback, model_used
+    return unit_results, model_fallback, models_used or [rt.model_id]
+
+
+def _mixed_unit_route(engine, chunk, cfg, rt):
+    """Pick the model for a single VAD unit of code-mixed audio.
+
+    English turns go to the English model, Tamil/Hindi turns to the matching
+    fine-tune. An ambiguous unit falls back to the base model with auto detection,
+    which is better than guessing a language and forcing its script.
+    """
+    candidates = {"en", "ta"} if rt.logical == "en+ta" else {"en", "hi"}
+    fallback = ("base", None)
+    try:
+        _code, _prob, all_probs = engine.detect_language_full(chunk, logical="base")
+    except Exception:  # noqa: BLE001
+        return fallback
+    probs = {k: float(v) for k, v in dict(all_probs or {}).items() if k in candidates}
+    if not probs:
+        return fallback
+    best = max(probs, key=probs.get)
+    if probs[best] < cfg.lid.min_confidence:
+        return fallback
+    return (best, best)
 
 
 def _retime_region(segments: list[AsrSegment], unit: Unit, rt) -> list[AsrSegment]:

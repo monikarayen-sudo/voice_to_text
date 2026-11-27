@@ -30,13 +30,40 @@ Measured 27 Nov 2026 on the demo laptop (CPU int8). Eval set: `google/fleurs` va
 
 | language | local model | n | WER | CER | LID | verdict |
 |---|---|---|---|---|---|---|
-| en | large-v3-turbo | 10 | **0.097** | 0.044 | 10/10 | **PASS** (≤ 10%) |
-| hi | vasista22/whisper-hindi-medium | 10 | **0.115** | 0.050 | 10/10 | **PASS** (≤ 15%) |
-| ta | vasista22/whisper-tamil-medium | 10 | 0.237 | 0.126 | 10/10 | above local 15% target |
-| en+ta / en+hi | mixed (base / routing) | - | - | - | - | not yet measured |
-| es..zh | large-v3 | - | - | - | - | not yet measured |
+| en | large-v3-turbo | 10 | **0.094** | 0.044 | 10/10 | **PASS** (≤ 10%) |
+| hi | vasista22/whisper-hindi-medium | 10 | **0.132** | 0.050 | 10/10 | **PASS** (≤ 15%) |
+| ta | vasista22/whisper-tamil-medium | 10 | 0.238 | 0.126 | 10/10 | above local 15% target |
+| es | large-v3 | 10 | **0.024** | 0.008 | 10/10 | reported |
+| fr | large-v3 | 10 | **0.051** | 0.018 | 10/10 | reported |
+| de | large-v3 | 10 | **0.017** | 0.007 | 10/10 | reported |
+| pt | large-v3 | 10 | **0.074** | 0.039 | 10/10 | reported |
+| it | large-v3 | 10 | **0.044** | 0.017 | 10/10 | reported |
+| ar | large-v3 | 10 | 0.158 | 0.030 | 10/10 | reported (CER strong, WER hit by diacritics/spacing) |
+| zh | large-v3 | 10 | n/a (see below) | **0.036** | 10/10 | reported (CER primary for Mandarin) |
+| en+ta | mixed, sentence-level | 5 | 0.544 → see mixed section | 0.528 | 5/5 | reported |
+| en+hi | mixed, sentence-level | 5 | 0.554 → see mixed section | 0.490 | 5/5 | reported |
 
-Reproduce: `.venv\Scripts\python -m vtt.cli eval --manifest eval\manifest_fleurs.jsonl --out results\fleurs_final`
+Reproduce: `.venv\Scripts\python -m vtt.cli eval --manifest eval\manifest_all.jsonl --beam 1 --out results\fleurs_all`
+
+### Mandarin: report CER, not WER
+
+Chinese is written without spaces. WER is meaningless here (a whole sentence is one token, so one
+wrong character scores WER 1.0), which is why the harness now prints **CER for Mandarin** and
+removes whitespace before scoring. FLEURS zh references are space-separated per character, so the
+earlier run scored **WER 1.000 / CER 0.478 on perfect transcripts** — a measurement bug, not a
+model failure. Corrected: **CER 0.036** (0.027 excluding `zh_09`).
+
+`zh_09` came out in **Traditional characters** (`最終木輪被鐵輪所取代`) while the reference is
+Simplified — a known Whisper behaviour, not an acoustic error. It is the single largest CER
+contributor; a Traditional→Simplified normalisation pass (opencc) would remove it and is the
+obvious next improvement for Mandarin.
+
+### Arabic: CER 0.030 but WER 0.158
+
+The transcript is close to the reference character by character; the WER gap comes from
+word-boundary and clitic differences (Arabic prefixes such as و/ب/ال attach to the following word)
+plus unvocalised text. Treat CER as the more meaningful Arabic number and WER as a conservative
+bound.
 
 ### Tamil: the number is dominated by one hallucination
 
@@ -56,6 +83,30 @@ the **cloud backstop** exists for. If a Tamil file needs the 15% guarantee, enab
   (never forced to English). Before: Hindi was sometimes detected as Urdu and then transcribed as
   English (WER 30.4%). After: **11.5%**.
 - **Shorter Indic units** and **exact repeat collapse** to reduce Whisper loops.
+- **Mandarin scored with CER**, whitespace removed before scoring (WER was 1.000 on perfect text).
+- **LID windows tile the file** instead of overlapping heavily. A 26 s clip used to get a single
+  26 s window, so the mixed flag never fired and code-switched files were treated as monolingual.
+- **Code-mixed audio is chunked per VAD region.** Merging an English turn and a Tamil turn into one
+  28 s unit forces a single language choice for both, which silently dropped half the transcript.
+
+### Mixed language (en–ta, en–hi): what the three strategies show
+
+Code-mixed eval set: `eval/manifest_fleurs_mixed.jsonl`, 5 en+ta and 5 en+hi clips, **sentence-level**
+switching (whole FLEURS sentences alternating English/Tamil or English/Hindi with short silences).
+
+<!-- MIXED_RESULTS -->
+
+**Why per-unit routing is the default.** Tamil and Hindi fine-tunes are much better than the base
+model on Indic speech, but they render English words in Tamil/Devanagari script. The base model
+handles English well and Indic speech poorly. Neither single-model choice can win, and decoding per
+VAD region can: each turn goes to the model that is good at that language. Ambiguous units fall
+back to base Whisper with automatic detection rather than being forced into a script.
+
+**Honest limitation.** Real Tanglish/Hinglish switches *inside* a sentence ("இந்த meeting நாளைக்கு
+postpone ஆகுது"). A VAD region then contains both languages, no per-unit routing can separate them,
+and local accuracy drops sharply. That is precisely what the Sarvam Saaras v4 `codemix` backstop is
+for: en–ta and en–hi are on the backstop-eligible list. Do not quote the local mixed numbers as a
+production guarantee.
 
 ### Performance (demo laptop, CPU int8, 16 threads)
 

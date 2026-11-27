@@ -60,11 +60,29 @@ def build_units(
     mode: str,
     max_seconds: float = 28.0,
     overlap_seconds: float = 0.5,
+    per_region: bool = False,
 ) -> list[Unit]:
+    """Plan ASR units.
+
+    `per_region=True` keeps one unit per VAD region instead of merging neighbours.
+    Code-mixed audio needs this: merging an English turn and a Tamil turn into one
+    28 s unit forces a single language choice for both, which is exactly how the
+    mixed path used to lose half the transcript.
+    """
     if not regions:
         return []
 
     units: list[Unit] = []
+    if per_region:
+        # Code-mixed audio keeps one unit per VAD region: merging an English turn and a
+        # Tamil turn into one unit forces a single language choice for both.
+        for region in regions:
+            for start, end in _split_long_span(
+                region.start_s, region.end_s, max_seconds, overlap_seconds
+            ):
+                units.append(Unit(index=len(units), start_s=start, end_s=end, regions=[region]))
+        return _stamp_overlap(units, overlap_seconds)
+
     if mode == "vad_region":
         # Whisper pads every unit to a 30 s window, so very short units waste encoder time.
         # Merge up to ~28 s (like the word path); the script-aware compression threshold

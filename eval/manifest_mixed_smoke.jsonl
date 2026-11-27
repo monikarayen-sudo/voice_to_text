@@ -1,0 +1,4 @@
+{"id": "en_ta_00", "path": "audio/en_ta_00.wav", "language": "en+ta", "reference": "references/en_ta_00.txt", "condition": "code-mixed (sentence-level)", "speakers": 1, "duration_s": 26.3, "license": "cc-by-4.0"}
+{"id": "en_ta_01", "path": "audio/en_ta_01.wav", "language": "en+ta", "reference": "references/en_ta_01.txt", "condition": "code-mixed (sentence-level)", "speakers": 1, "duration_s": 30.4, "license": "cc-by-4.0"}
+{"id": "en_ta_02", "path": "audio/en_ta_02.wav", "language": "en+ta", "reference": "references/en_ta_02.txt", "condition": "code-mixed (sentence-level)", "speakers": 1, "duration_s": 18.9, "license": "cc-by-4.0"}
+{"id": "en_ta_03", "path": "audio/en_ta_03.wav", "language": "en+ta", "reference": "references/en_ta_03.txt", "condition": "code-mixed (sentence-level)", "speakers": 1, "duration_s": 15.9, "license": "cc-by-4.0"}

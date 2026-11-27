@@ -32,13 +32,21 @@ def test_mixed_is_detected_even_when_english_dominates():
     # primary detection is English, but Tamil covers >= 30% of the speech
     r = route("en", True, cfg, ["en", "ta"])
     assert r.logical == "en+ta"
-    # default strategy: base model, per-unit auto language detection
+    # default strategy: per-unit routing, base model as the ambiguous-unit fallback
     assert r.model_key == "base"
     assert r.language_hint is None
+    assert r.timestamp_mode == "vad_region"
 
     r = route("en", True, cfg, ["en", "hi"])
     assert r.logical == "en_hi"
     assert r.language_hint is None
+
+
+def test_mixed_base_per_chunk_strategy():
+    cfg = load_config()
+    cfg.asr.mixed_strategy = "base_per_chunk"
+    r = route("ta", True, cfg, ["ta", "en"])
+    assert (r.logical, r.model_key, r.language_hint) == ("en+ta", "base", None)
 
 
 def test_mixed_indic_strategy_forces_the_fine_tune():

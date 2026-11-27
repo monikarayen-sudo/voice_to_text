@@ -30,3 +30,22 @@ def test_adjacent_regions_merged_in_vad_mode():
     units = build_units(regions, "vad_region", max_seconds=28.0)
     assert len(units) == 1
     assert units[0].end_s == 4.0
+
+
+def test_per_region_keeps_code_mixed_turns_separate():
+    # two speaker turns 1 s apart would normally merge into a single 28 s unit
+    regions = [SpeechRegion(0, 1.0, 5.8), SpeechRegion(1, 7.4, 17.9)]
+    merged = build_units(regions, "word", max_seconds=28.0)
+    assert len(merged) == 1
+    split = build_units(regions, "word", max_seconds=28.0, per_region=True)
+    assert len(split) == 2
+    assert (split[0].start_s, split[0].end_s) == (1.0, 5.8)
+    assert (split[1].start_s, split[1].end_s) == (7.4, 17.9)
+
+
+def test_per_region_still_splits_over_long_regions():
+    regions = [SpeechRegion(0, 0.0, 70.0)]
+    units = build_units(regions, "word", max_seconds=28.0, per_region=True)
+    assert len(units) >= 3
+    for u in units:
+        assert u.duration_s <= 28.0 + 1e-6

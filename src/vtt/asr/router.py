@@ -55,27 +55,33 @@ def route(language: str, mixed: bool, cfg: Config,
         # never force an English hint on non-English audio.
         logical = "base"
 
-    if logical == "en+ta":
+    if logical in {"en+ta", "en_hi"}:
+        # Mixed audio: one VAD unit per speaker turn, and each unit is decoded by the
+        # model for its own language (see pipeline._mixed_unit_route). Timing therefore
+        # comes from the VAD region, not from word timestamps.
+        timestamp_mode = "vad_region"
         if cfg.asr.mixed_strategy == "indic_model":
-            model_key, hint = "ta", "ta"
-        else:
-            # Base model + per-unit auto language detection: each VAD unit is decoded
-            # in its own language, so English turns stay English. Forcing the Tamil
-            # fine-tune here would transliterate every English word into Tamil script.
-            model_key, hint = "base", None
-    elif logical == "en_hi":
-        if cfg.asr.mixed_strategy == "indic_model":
-            model_key, hint = "hi", "hi"
-        else:
-            model_key = "en_hi" if "en_hi" in cfg.asr.models else "base"
+            # force the Indic fine-tune for every unit (all text in that script)
+            model_key = "ta" if logical == "en+ta" else "hi"
+            hint = model_key
+        elif cfg.asr.mixed_strategy == "base_per_chunk":
+            # one model for the whole file, auto language detection per unit
+            model_key = "base" if logical == "en+ta" else (
+                "en_hi" if "en_hi" in cfg.asr.models else "base"
+            )
             hint = None
+        else:
+            # per_unit_route (default): base model is the fallback when a unit's
+            # language is ambiguous; confident units use en / ta / hi models.
+            model_key, hint = "base", None
     elif logical == "base":
         model_key = "base"
         hint = code if code in _BASE_LANGS else None
+        timestamp_mode = cfg.timestamp_mode("base")
     else:
         model_key, hint = logical, code
+        timestamp_mode = cfg.timestamp_mode(model_key)
 
-    timestamp_mode = cfg.timestamp_mode(model_key if model_key in cfg.asr.timestamp_mode else logical)
     return Route(
         logical=logical,
         model_key=model_key,

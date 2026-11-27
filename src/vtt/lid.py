@@ -90,11 +90,20 @@ def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) ->
 
 
 def _windows(samples, sample_rate: int, count: int, min_s: float, max_s: float) -> list:
+    """Evenly spaced LID windows that tile the file.
+
+    Long, heavily overlapping windows hide code-switching: a 26 s clip used to get a
+    single 26 s window, so Whisper reported one language for the whole file and the
+    mixed flag never fired. Tile the file with `count` shorter windows instead, so
+    windows land in different speaker turns.
+    """
     total = len(samples)
-    if total < int(min_s * sample_rate):
+    min_len = int(min_s * sample_rate)
+    if total < min_len:
         return [samples] if total else []
-    span = min(total, int(max_s * sample_rate))
-    if total <= span:
+    n = max(1, min(count, total // min_len))
+    span = max(min_len, min(int(max_s * sample_rate), total // n))
+    if n == 1 or total <= span:
         return [samples[:span]]
-    starts = [int(i * (total - span) / (count - 1)) for i in range(count)]
+    starts = [int(i * (total - span) / (n - 1)) for i in range(n)]
     return [samples[s:s + span] for s in starts]

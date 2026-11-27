@@ -13,7 +13,7 @@ from ..models import FileRecord, FileStatus, JobRecord
 from ..pipeline import PipelineError, transcribe_file
 from ..storage import new_id
 from .manifest import load_manifest
-from .metrics import char_error_rate, word_error_rate
+from .metrics import UNSPACED_LANGS, char_error_rate, word_error_rate
 
 # PRD targets. Extended languages and the mixed cases are reported honestly with no
 # promised target (see PLAN.md), so they intentionally have no entry here.
@@ -112,7 +112,8 @@ def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: 
     per_lang = out_dir / "per_language.csv"
     with per_lang.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.writer(fh)
-        writer.writerow(["language", "n", "wer", "cer", "lid_accuracy", "rtf", "target_wer", "pass"])
+        writer.writerow(["language", "n", "wer", "cer", "lid_accuracy", "rtf", "target_wer", "pass",
+                         "primary_metric"])
         for lang, a in sorted(agg.items()):
             wer = sum(a["wer"]) / len(a["wer"]) if a["wer"] else None
             cer = sum(a["cer"]) / len(a["cer"]) if a["cer"] else None
@@ -120,7 +121,8 @@ def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: 
             target = DEFAULT_TARGETS.get(lang)
             ok = bool(wer is not None and target is not None and wer <= target)
             writer.writerow([lang, a["n"], _f(wer), _f(cer), f"{a['lid']}/{a['n']}", _f(rtf),
-                             target if target else "", "yes" if ok else ("n/a" if target is None else "no")])
+                             target if target else "", "yes" if ok else ("n/a" if target is None else "no"),
+                             "cer" if lang in UNSPACED_LANGS else "wer"])
 
     _write_confusion(out_dir, rows)
 
@@ -144,18 +146,27 @@ def _summary_text(out_dir: Path, rows: list[dict]) -> str:
     for row in rows:
         by_lang[row["language"]].append(row)
     for lang, items in sorted(by_lang.items()):
-        wers = [i["wer"] for i in items if i["wer"] is not None]
+        avg = _avg(items, "wer")
+        cer = _avg(items, "cer")
         lid = sum(i["lid_correct"] for i in items)
-        avg = sum(wers) / len(wers) if wers else None
         target = DEFAULT_TARGETS.get(lang)
         flag = ""
-        if avg is not None:
-            if target is not None:
-                flag = "PASS" if avg <= target else "ABOVE TARGET"
-            else:
-                flag = "reported"
-        lines.append(f"  {lang}: n={len(items)}, WER={_f(avg)}, LID={lid}/{len(items)} {flag}")
+        if avg is not None and target is not None:
+            flag = "PASS" if avg <= target else "ABOVE TARGET"
+        elif avg is not None:
+            flag = "reported"
+        if lang in UNSPACED_LANGS:
+            # WER is meaningless for unspaced scripts (one token per string); CER is primary.
+            metric = f"CER={_f(cer)} (WER n/a, unspaced script)"
+        else:
+            metric = f"WER={_f(avg)}"
+        lines.append(f"  {lang}: n={len(items)}, {metric}, LID={lid}/{len(items)} {flag}")
     return "\n".join(lines)
+
+
+def _avg(items: list[dict], key: str) -> float | None:
+    values = [i[key] for i in items if i[key] is not None]
+    return sum(values) / len(values) if values else None
 
 
 def _f(value) -> str:

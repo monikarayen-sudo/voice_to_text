@@ -61,6 +61,28 @@ def load_waveform(wav_path: Path, target_sr: int = TARGET_SR):
     return pcm / 32768.0
 
 
+def normalize_gain(samples, target_peak: float = 0.9, max_gain_db: float = 40.0):
+    """Raise a quiet recording to a usable level.
+
+    Whisper normalises its input internally, so a very quiet file still transcribes,
+    but Silero VAD works on absolute energy: quiet dictaphone/phone audio makes it
+    report silence and drop whole sentences. A single global gain leaves the speech
+    unchanged apart from level. Loud files are returned untouched (never attenuated).
+    """
+    import numpy as np
+
+    if samples.size == 0:
+        return samples
+    peak = float(np.max(np.abs(samples)))
+    if peak <= 1e-6:
+        return samples
+    max_gain = 10 ** (max_gain_db / 20.0)
+    gain = min(target_peak / peak, max_gain)
+    if gain <= 1.0:
+        return samples
+    return (samples * gain).astype(np.float32)
+
+
 def wav_duration(wav_path: Path) -> float:
     import wave
 

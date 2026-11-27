@@ -14,26 +14,36 @@ _SENTENCE_END = re.compile(r"[.!?。！？]$")
 def collapse_repeats(text: str, min_tokens: int = 3, similarity: float = 0.85) -> str:
     """Collapse a segment that repeats its own opening span (Whisper loop artefact).
 
-    Keeps only the head. An exact match collapses at any length >= `min_tokens`; a
-    near-exact repeat (>=85% of tokens equal, at least 8 tokens long) also collapses,
-    because the fine-tunes reproduce a loop with one or two words differing
-    (`பைசண்டன்` / `பைசண்டைன்`), which the exact rule missed. The fuzzy branch is
-    deliberately conservative: a genuinely different second sentence scores far lower,
-    so real content is not truncated.
+    Keeps only the head. An exact repeat collapses at any length >= `min_tokens`; a
+    near-exact repeat (>=85% of tokens equal over the whole span, period at least 8
+    tokens) also collapses, because the fine-tunes reproduce a loop with a word or two
+    differing (`பைசண்டன்` / `பைசண்டைன்`).
+
+    Matching is done by *period*: the text is periodic with period p when tokens[0:n-p]
+    and tokens[p:] agree. Comparing a head against a shifted tail (the naive version) is
+    wrong — for a small shift the two overlap almost entirely, which truncated ordinary
+    transcripts (Hindi WER went from 11% to 82%).
     """
     tokens = text.split()
     n = len(tokens)
     if n < 2 * min_tokens:
         return text
+    # 1. Exact repeat, possibly truncated at the end ("A" then a partial "A"): compare the
+    #    head against a shorter tail. Safe because equality is required.
     for size in range(min_tokens, n):
         tail = tokens[size:]
-        if len(tail) < min_tokens:
+        if len(tail) >= min_tokens and tokens[: len(tail)] == tail:
+            return " ".join(tokens[:size])
+    # 2. Near-exact repeat: the segment is (almost) exactly a repetition of one period.
+    #    Compare *disjoint* blocks — comparing a prefix with a shifted suffix always
+    #    overlaps and matched ordinary speech, truncating whole transcripts.
+    for period in range(8, n // 2 + 1):
+        reps = n // period
+        if reps < 2 or n - reps * period > period // 3:
             continue
-        head = tokens[: len(tail)]
-        if head == tail:
-            return " ".join(tokens[:size])
-        if len(tail) >= 8 and _ratio(head, tail) >= similarity:
-            return " ".join(tokens[:size])
+        blocks = [tokens[i * period:(i + 1) * period] for i in range(reps)]
+        if all(_ratio(blocks[0], block) >= similarity for block in blocks[1:]):
+            return " ".join(tokens[:period])
     return text
 
 

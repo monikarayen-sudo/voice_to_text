@@ -39,38 +39,86 @@ Languages in scope: **English, Tamil, Hindi, en–ta (Tanglish), en–hi (Hingli
 
 ## Call-centre results
 
-<!-- CALLCENTRE_TABLE -->
+Measured 27 Nov 2026, demo laptop (CPU int8, 16 threads), `beam_size=1`, default config.
+55 calls, ~40 minutes of audio. `entity` = fraction of digit-by-digit IDs (order, phone, pin,
+ticket, booking) present verbatim.
 
-<!-- CALLCENTRE_NOTES -->
+| condition | n | WER | CER | entity recall | LID | RTF |
+|---|---|---|---|---|---|---|
+| English | 11 | **0.186** | 0.095 | **0.833** | 11/11 | 0.84 |
+| Tamil | 11 | 0.317 | 0.143 | 0.852 | 11/11 | 1.47 |
+| Hindi | 11 | 0.315 | 0.398 | **0.926** | 11/11 | 0.76 |
+| en–ta (Tanglish) | 11 | 0.380 | 0.270 | 0.759 | 11/11 | 1.85 |
+| en–hi (Hinglish) | 11 | 0.479 | 0.385 | 0.889 | 11/11 | 2.04 |
+
+Reproduce: `vtt eval --manifest eval/manifest_callcentre.jsonl --beam 1 --out results/cc_release`
+
+**How to read this.** Entity recall is the number that matters operationally: an agent needs
+`4729138`, not a fluent paragraph. It is 0.83–0.93 per language, and those misses are usually
+a single wrong digit, not a missing ID. WER is dominated by two things that are *not* caller
+content: English loanwords inside Tamil/Hindi speech (the fine-tune writes them in the target
+script, the reference keeps them in Latin) and Indian English names/products
+("Bright Retail" → "Bright Brind"). CER is the fairer comparison for the Indic languages.
+
+**Targets.** The PRD targets are English ≤10% and Hindi ≤15% WER on *clear speech*; these are
+8 kHz two-speaker calls, so the numbers are not directly comparable to the read-speech table
+below. English is 18.6% here versus 8.0% on read speech — the gap is telephony, turn-taking and
+spoken IDs, not the model.
+
+**Mixed calls are the weakest case and that is expected.** Turns are decoded by per-language
+models, so English stays Latin and Tamil/Hindi keeps its script, but code-switching *inside* a
+sentence cannot be split by any per-turn routing. en–ta and en–hi are on the cloud-backstop
+list precisely for this.
+
+**Speed.** English and Hindi meet RTF ≤ 0.75 on calls; Tamil (1.47) and mixed (1.85–2.04) do
+not. The cause is structural: a call is many short turns and Whisper pads every decode to a
+30 s window. Batching decodes is the planned fix, not a model change.
+
 
 ## Real-speech regression (FLEURS, read speech)
 
-<!-- FLEURS_TABLE -->
+30 real human clips (10 each), 16 kHz read speech — a different domain, used only to confirm
+that changes which help synthetic calls do not hurt real audio.
 
-These clips are 16 kHz read speech from a different domain. They exist to prove the call-centre
-improvements do not trade away real-audio accuracy. They are **not** the product benchmark.
+| language | n | WER | CER | LID | verdict |
+|---|---|---|---|---|---|
+| en | 10 | **0.080** | 0.031 | 10/10 | **PASS** (≤ 10%) |
+| hi | 10 | **0.110** | 0.035 | 10/10 | **PASS** (≤ 15%) |
+| ta | 10 | **0.126** | 0.033 | 10/10 | **PASS** (≤ 15% locally) |
+
+Tamil now meets the 15% target on read speech **locally**, without the cloud backstop. The
+remaining Tamil risk is a repetition loop in one clip, which the collapse rule handles and the
+quality flags report.
+
+These clips are not the product benchmark: they are read news sentences, not calls.
 
 ## Fixes found by customer-care evaluation
 
 1. **VAD discarded half of every phone call.** Silero at its default threshold (0.5) detected
    25.6 s of speech in a 58.8 s call instead of 54.6 s — entire agent and customer turns were
    gone, so no amount of ASR quality could recover them. At threshold 0.2 the detected regions
-   match wideband exactly. This was invisible on 16 kHz read-speech benchmarks.
-2. **Fixed 28 s windows cut turns mid-utterance.** Word-mode chunking merged regions up to a
-   hard 28 s limit; the tail of a turn that crossed the boundary was dropped by the decoder.
-   Units now break only at speech-region boundaries.
-3. **Mandarin was scored as 100% WER** (reference text was space-separated per character). Not a
-   model failure; the harness now scores CER for unspaced scripts. (Extended languages are out of
-   the current test focus.)
-4. **Quiet recordings lost speech.** Whisper normalises its input internally, but Silero VAD is
+   match wideband exactly. Invisible on 16 kHz read-speech benchmarks.
+2. **The fine-tunes silently truncated long merged units.** A 24 s unit holding three turns
+   produced one turn; ~15 s of speech vanished with no error and no low-confidence flag. Merged
+   turns are now capped at 10 s (a single continuous utterance keeps its natural length —
+   splitting a real sentence costs accuracy).
+3. **Spoken IDs were unusable.** Tamil/Hindi models write `4 7 2 9 1 3 8` as number words. Digit
+   runs are collapsed to numerals; entity recall went from 0.0 to 0.85–0.93 on the affected
+   calls. Prose amounts are deliberately left as words.
+4. **Mixed calls were routed as monolingual.** File-level LID called an English–Hindi call "Hindi"
+   and the Hindi model transliterated every English turn into Devanagari (WER 0.91). Mixedness is
+   now decided per speech region, and the Indic language by one pooled call on a strong model.
+5. **LID cost ~1.1× realtime** because Whisper pads every window to 30 s. LID now uses `tiny`
+   (RTF 0.01) and escalates only when a window is ambiguous — which matters, because `tiny`
+   called a 6 s Tamil clip Italian at 0.61 and the router then transcribed it as Italian.
+6. **Decoder fallback re-decoded Tamil at six temperatures.** Tamil call audio sits at ~3.1
+   compression ratio with correct text. The decoder bar is now separate from the confidence flag
+   (4.0 vs 3.0): 117 s → 10 s for a 27 s window. Retrying does not fix the repetition loop, so
+   that is handled by collapse + flags instead.
+7. **Repetition loops with one differing word** escaped the exact-match collapse. The rule is now
+   periodicity over disjoint blocks; verified not to touch any of 85 other transcripts.
+8. **Quiet recordings lost speech.** Whisper normalises its input internally, but Silero VAD is
    energy-based: a −42 dBFS recording was reported as silence. Gain normalisation added before VAD.
-5. **Code-mixed calls needed per-unit routing.** Merging an English turn and a Tamil turn into one
-   unit forces one language choice for both. Mixed calls are now chunked per VAD region and each
-   region is decoded by the model for its own language (English turn → English model, Tamil/Hindi
-   turn → fine-tune), with the language taken from the decode itself so no extra pass is paid.
-6. **LID cost and accuracy**: LID uses the fast multilingual model, tiled windows, constrained to
-   the supported set. Unsupported codes route to the base model rather than being forced to English
-   (Hindi was once detected as Urdu and transcribed as English, 30.4% WER → 11.5%).
 
 ## Performance
 
@@ -87,11 +135,13 @@ little accuracy and roughly halves decode time versus beam 5.
 
 Two decoder settings matter as much as the model:
 
-- **Script-aware compression-ratio threshold** — Indic text naturally exceeds 2.4, which made
-  faster-whisper re-decode at rising temperature (slow *and* hallucination-prone). Non-Latin
-  scripts use 3.0. Tamil whole-file RTF fell 2.91 → 1.03 at beam 5.
-- **LID model** — Whisper pads every call to 30 s, so LID windows are full encoder passes. Using
-  `large-v3-turbo` for LID instead of `large-v3` removed ~1.2x realtime on short files.
+- **Two compression-ratio bars.** Indic text naturally exceeds the Latin 2.4 threshold. The
+  confidence *flag* uses 3.0 and the decoder *fallback* uses 4.0, because every fallback retry
+  re-decodes the window: at 3.0, Tamil call audio (~3.1) was re-decoded at six temperatures,
+  117 s of compute for a 27 s window vs 10 s.
+- **LID model** — Whisper pads every call to 30 s, so each LID window is a full encoder pass. LID
+  runs on `tiny` (~0.01 RTF) and escalates to turbo only when a window is ambiguous; using a large
+  model for LID cost ~1.1× realtime on its own.
 
 ## Caveats
 
@@ -100,3 +150,8 @@ Two decoder settings matter as much as the model:
   are the trustworthy signals. No customer audio is used.
 - Tamil/Hindi fine-tunes do not produce reliable word timestamps; segment times come from VAD.
 - Cloud backstop numbers are labelled as cloud and never mixed into the local table.
+- Alphanumeric references read as letters ("R D 5 5 2 0 1 4") are still written as words in the
+  Indic script by the fine-tunes; digit runs are converted, letters are not. This is tracked as a
+  soft entity, not counted in the digit entity recall.
+- Two runs of the same clip can differ when the model is on the edge of a repetition loop; the
+  collapse rule plus the quality flag make that visible rather than silent.

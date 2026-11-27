@@ -48,6 +48,15 @@ def collapse_repeats(text: str, min_tokens: int = 3, similarity: float = 0.85) -
             continue
         if all(_ratio(base[: len(b)], b) >= similarity for b in others):
             return " ".join(base)
+    # 3. Loop that restarts with the same opening words and is cut short mid-sentence.
+    #    Require the opening to reappear *verbatim* later in the text: a real loop repeats
+    #    its start word for word, while two different statements ("the order number is
+    #    4729138 ... the order number is 5140859") do not.
+    probe_len = max(24, len(text) // 5)
+    if len(text) > 2 * probe_len:
+        idx = text.find(text[:probe_len], 8)
+        if idx > len(text) * 0.25:
+            return text[:idx].strip()
     return text
 
 

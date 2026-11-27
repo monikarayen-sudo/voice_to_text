@@ -19,7 +19,6 @@ part of the current test focus; their test data was removed.
 |---|---|
 | `manifest_callcentre.jsonl` | **primary set.** 11 call scenarios x 5 conditions = 55 calls, synthesized agent/customer dialogues, degraded to 8 kHz telephony |
 | `manifest_fleurs.jsonl` | 30 real human clips (10 each en/ta/hi), read speech — regression check that we are not tuned to synthetic audio |
-| `manifest.jsonl` | older hand-made set (kept for reference) |
 
 Audio lives in `eval/audio/` and is **gitignored** (never commit speech). References are in
 `eval/references/{id}.txt`.

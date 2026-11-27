@@ -46,7 +46,7 @@ Reports are written to `reports/<job_id>/<file-name>_transcript.pdf` and `.txt`.
 | `vtt report FILE_ID --formats pdf,txt` | Re-render reports from canonical JSON. |
 | `vtt models download [en ta hi base]` | Download/convert local models. |
 | `vtt models list` | Show configured models and readiness. |
-| `vtt eval --manifest eval/manifest.jsonl` | Accuracy harness (WER/CER/LID/RTF). |
+| `vtt eval --manifest eval/manifest_callcentre.jsonl` | Accuracy harness (WER/CER/entity recall/LID/RTF). |
 | `vtt delete --older-than 30d --yes` | Retention / deletion. |
 | `vtt ui` | Gradio UI on `127.0.0.1:7860`. |
 

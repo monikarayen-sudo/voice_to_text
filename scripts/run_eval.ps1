@@ -2,7 +2,7 @@
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/run_eval.ps1
 
 param(
-  [string]$Manifest = "eval/manifest.jsonl",
+  [string]$Manifest = "eval/manifest_callcentre.jsonl",
   [string]$Out = "results"
 )
 

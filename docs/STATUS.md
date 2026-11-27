@@ -3,36 +3,41 @@
 **Last updated:** 27 Nov 2026
 **Freeze target:** Mon 30 Nov EOD, tag `midpoint-candidate`.
 
+**Product focus:** customer-care calls in **English, Tamil, Hindi, Tanglish (en–ta) and
+Hinglish (en–hi)**. Extended languages remain supported by the router but are out of the
+current test focus (their test data was removed).
+
 ## What works
 
 - Repo skeleton, typed config, SQLite schema, storage/atomic writes.
-- Ingest (validate + probe), PyAV decode, Silero VAD regions, chunk planner.
-- LID + model router, local faster-whisper engine, Indic/Hinglish wrappers, cloud backstop stubs.
-- Merge/dedupe, confidence flags, quality notes, canonical JSON.
-- TXT + PDF report rendering (Playwright); **PDF keeps extractable Tamil/Devanagari/Arabic text**.
+- Ingest (validate + probe), PyAV decode, gain normalisation, Silero VAD, chunk planner.
+- LID + model router (tiny for LID, per-language models for ASR), cloud backstop stubs.
+- Merge/dedupe, spoken-digit normalisation, confidence flags, quality notes, canonical JSON.
+- TXT + PDF report rendering (Playwright); **PDF keeps extractable Tamil/Devanagari text**.
 - Batch runner with error isolation + resume; CLI (`doctor`, `transcribe`, `batch`, `report`,
-  `models`, `eval`, `delete`, `ui`); `--beam` and `--language` tuning.
-- 34 tests green (unit + pipeline integration + PDF extraction); ruff clean.
-- **End-to-end runs work** for English, Tamil and Hindi (FLEURS audio → PDF/TXT/JSON).
-- **Real FLEURS accuracy (27 Nov):** en **9.4%** WER (pass ≤10%), hi **13.2%** (pass ≤15%),
-  ta **23.8%** (≈13.8% excluding one hallucinated clip), LID **30/30**. See `docs/ACCURACY.md`.
-- **Real-speech speed (beam 1):** en RTF 0.64, ta 0.65, hi 0.75 (single-call benchmark);
-  end-to-end on a worst-case concatenated file ta 0.82 / hi 1.05. Default `beam_size=1`.
-- Local models converted to CTranslate2 int8: `vasista22/whisper-tamil-medium`,
-  `vasista22/whisper-hindi-medium`; base `large-v3` and `large-v3-turbo` cached.
+  `models`, `eval`, `delete`, `ui`); `--beam`, `--language`, `--mixed-strategy`.
+- 71 tests green (unit + pipeline integration + PDF extraction); ruff clean.
+- **Customer-care evaluation set**: 55 synthetic agent/customer calls, 8 kHz telephony, 11
+  support scenarios, 5 language conditions, with order IDs and phone numbers scored by entity
+  recall (`scripts/make_callcentre_eval.py`).
+
+## Measured (details in `docs/ACCURACY.md`)
+
+<!-- STATUS_NUMBERS -->
 
 ## What is not done yet
 
 - Diarization (speaker labels) — optional/stretch; not started.
-- Extended-language (es/fr/de/pt/it/ar/zh) and mixed (en–ta, en–hi) accuracy not measured yet.
 - Cloud backstop not exercised against a live provider (off by default; not required).
 - Gradio UI launched but not yet exercised end-to-end.
+- Real (non-synthetic) call recordings not yet tested — needs a consented sample.
 
 ## Next three tasks
 
-1. Measure extended + mixed languages on FLEURS clips; fill the rest of `docs/ACCURACY.md`.
-2. Try Ubuntu/TTS Hindi & Tamil conversational clips to sanity-check beyond read speech.
-3. Keep the 30 Nov candidate runnable: `doctor` → `transcribe` → `batch` on sample files.
+1. Record or obtain 2-3 consented real support calls (en/ta/hi) and re-run the manifest.
+2. Batch decoding through faster-whisper's batched pipeline to close the remaining RTF gap on
+   many-turn calls.
+3. Keep the 30 Nov candidate runnable: `doctor` → `transcribe` → `batch` on sample calls.
 
 ## Known issues / notes
 
@@ -40,13 +45,15 @@
 - PDF requires `playwright install chromium`; complex-script text is extractable (tested).
 - Converting fine-tunes requires PyTorch (`pip install -e ".[convert]"`); there is no pre-converted
   CTranslate2 Tamil/Hindi model on the Hub.
-- Tamil occasionally duplicates a long single utterance (one FLEURS clip). An exact repeat-collapse,
-  ~28 s unit cap and the script-aware compression threshold reduce it; residual cases are what the
-  cloud backstop is for.
-- **Non-Latin scripts use a 3.0 compression-ratio threshold** for both the confidence flag and the
-  decoder fallback — the default 2.4 caused up to 6× temperature re-decodes (slow + hallucinations).
-- `en_hi` currently falls back to base `large-v3`; swap to a Hinglish fine-tune once its licence
-  is verified.
+- **VAD threshold is 0.2, not Silero's 0.5.** At 0.5, narrowband (8 kHz) telephone audio loses about
+  half its speech and whole turns disappear. Wideband benchmarks do not show this.
+- **Two separate compression-ratio bars.** Confidence flag: 3.0 for non-Latin. Decoder fallback: 4.0,
+  because Tamil call audio sits at ~3.1 with correct text and each retry re-decodes the window.
+- **LID uses `tiny`** (~0.01 RTF) and never transcribes; a strong model is used for one pooled call
+  to tell Tamil from Hindi, where `tiny` is unreliable on short regions.
+- Spoken digit runs are converted to numerals for Tamil/Hindi; the report notes when it happens.
+- `en_hi` currently falls back to base `large-v3` for the mixed route; swap to a Hinglish fine-tune
+  once its licence is verified.
 - Hindi default is `vasista22/whisper-hindi-medium`; `whisper-hindi-small` / `whisper-tamil-small`
   are wired as speed fallbacks.
 

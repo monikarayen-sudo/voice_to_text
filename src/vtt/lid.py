@@ -58,22 +58,18 @@ def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) ->
     weight: dict[str, float] = defaultdict(float)
     prob_sum: dict[str, float] = defaultdict(float)
     lid_model = cfg.asr.lid_model
+    strong_model = cfg.asr.lid_strong_model
     for w in windows:
-        try:
-            _lang, prob, all_probs = engine.detect_language_full(w, logical=lid_model)
-        except Exception:  # noqa: BLE001
-            _lang, prob, all_probs = engine.detect_language(w, logical=lid_model)[0], 0.0, {}
-        # constrain to the supported set; pick the best supported language for this window
-        if all_probs:
-            pairs = all_probs.items() if hasattr(all_probs, "items") else all_probs
-            filtered = {k: float(v) for k, v in pairs if k in SUPPORTED_LANGS}
-        else:
-            filtered = {}
-        if filtered:
-            best = max(filtered, key=filtered.get)
-            best_prob = float(filtered[best])
-        else:
-            best, best_prob = (_lang if _lang in SUPPORTED_LANGS else "en"), float(prob)
+        best, best_prob, _filtered = _window_language(w, engine, cfg, lid_model)
+        # `tiny` is very cheap but on short or noisy audio it can be confidently wrong
+        # (a 6 s Tamil clip scored Italian 0.61, while turbo scored Tamil 0.92). Escalate
+        # to the strong model instead of trusting a low-margin answer.
+        if best_prob < cfg.lid.escalate_below and strong_model != lid_model:
+            strong_best, strong_prob, strong_filtered = _window_language(
+                w, engine, cfg, strong_model
+            )
+            if strong_filtered:
+                best, best_prob = strong_best, strong_prob
         dur = len(w) / float(sample_rate)
         weight[best] += dur
         prob_sum[best] += best_prob * dur
@@ -101,6 +97,28 @@ def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) ->
         low_confidence=confidence < cfg.lid.min_confidence,
         shares=shares,
     )
+
+
+def _window_language(window, engine: AsrEngine, cfg: Config, logical: str):
+    """Best supported language + probability for one window, using `logical`'s model."""
+    try:
+        _lang, prob, all_probs = engine.detect_language_full(window, logical=logical)
+    except Exception:  # noqa: BLE001
+        try:
+            _lang, prob = engine.detect_language(window, logical=logical)
+        except Exception:  # noqa: BLE001
+            return "en", 0.0, {}
+        all_probs = {}
+    if all_probs:
+        pairs = all_probs.items() if hasattr(all_probs, "items") else all_probs
+        filtered = {k: float(v) for k, v in pairs if k in SUPPORTED_LANGS}
+    else:
+        filtered = {}
+    if filtered:
+        best = max(filtered, key=filtered.get)
+        return best, float(filtered[best]), filtered
+    best = _lang if _lang in SUPPORTED_LANGS else "en"
+    return best, float(prob), {}
 
 
 def _windows(samples, sample_rate: int, count: int, min_s: float, max_s: float) -> list:

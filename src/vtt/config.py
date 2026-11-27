@@ -110,6 +110,9 @@ class LidConfig(BaseModel):
     strategy: str = "whisper-aggregate"
     fallback: str = "glotlid"
     min_confidence: float = 0.60
+    # Below this per-window confidence the cheap LID model is re-checked with the strong
+    # one (tiny called a short Tamil clip Italian at 0.61).
+    escalate_below: float = 0.75
     mixed_threshold: float = 0.20
 
 

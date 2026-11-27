@@ -79,6 +79,9 @@ lid:
   strategy: whisper-aggregate
   fallback: glotlid
   min_confidence: 0.60
+  # Below this per-window confidence, re-check with the strong LID model. `tiny` scored a
+  # 6 s Tamil clip as Italian (0.61) where turbo scored Tamil 0.92.
+  escalate_below: 0.75
   mixed_threshold: 0.20            # a second language covering 20% of speech makes a call mixed
 
 diarization:

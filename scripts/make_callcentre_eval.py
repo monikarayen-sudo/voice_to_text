@@ -40,11 +40,15 @@ VOICES = {
 }
 
 # Each scenario is a list of (speaker, text) turns. "A" = agent, "C" = customer.
-# Entities that a call-centre transcript must get right are marked separately.
+# Entities that a call-centre transcript must get right, spoken digit by digit
+# (order ID, phone number, pin code, ticket, booking reference).
+# `soft_entities` are caller-critical too but spoken as prose ("one thousand four hundred and
+# ninety nine") or spelled as letters ("R D 5 5 2 0 1 4"), so they are reported separately
+# rather than scored as digit recall.
 SCENARIOS: list[dict] = [
     {
         "key": "order_status",
-        "entities": ["4729138", "9840012345"],
+        "entities": ["4729138", "600042", "9840012345"],
         "en": [
             ("A", "Thank you for calling Bright Retail support. My name is Priya. How may I help you today?"),
             ("C", "Hi, I placed an order last Tuesday and I still have not received it. The order ID is 4 7 2 9 1 3 8."),
@@ -88,7 +92,8 @@ SCENARIOS: list[dict] = [
     },
     {
         "key": "refund",
-        "entities": ["1499", "RD552014", "12"],
+        "entities": [],
+        "soft_entities": ["1499", "RD552014", "12"],
         "en": [
             ("A", "Bright Retail support, this is Arjun. How can I help?"),
             ("C", "I returned a pair of shoes last week and I have not got my refund yet."),
@@ -137,7 +142,8 @@ SCENARIOS: list[dict] = [
     },
     {
         "key": "payment_failed",
-        "entities": ["2499", "31", "2026"],
+        "entities": [],
+        "soft_entities": ["2499", "31", "2026"],
         "en": [
             ("A", "Good evening, this is Kavya from Bright Retail billing. How may I assist?"),
             ("C", "My payment failed twice but the money was debited from my card."),
@@ -186,7 +192,8 @@ SCENARIOS: list[dict] = [
     },
     {
         "key": "plan_change",
-        "entities": ["899", "7410", "15"],
+        "entities": ["7410"],
+        "soft_entities": ["899", "15"],
         "en": [
             ("A", "Thank you for calling Bright Mobile. This is Ravi. How can I help you today?"),
             ("C", "I want to change my monthly plan to the eight hundred and ninety nine rupee plan."),
@@ -235,7 +242,8 @@ SCENARIOS: list[dict] = [
     },
     {
         "key": "delivery_delay",
-        "entities": ["360045", "22"],
+        "entities": ["360045"],
+        "soft_entities": ["22"],
         "en": [
             ("A", "Bright Retail support, this is Sneha. May I have your order number please?"),
             ("C", "It is 3 6 0 0 4 5. The app says it was out for delivery yesterday but nobody came."),
@@ -328,7 +336,8 @@ SCENARIOS: list[dict] = [
     },
     {
         "key": "product_defect",
-        "entities": ["2201", "8"],
+        "entities": ["2201"],
+        "soft_entities": ["8"],
         "en": [
             ("A", "Bright Retail support, this is Nithya. How may I help you?"),
             ("C", "The mixer grinder I bought is not working, it stops after two minutes."),
@@ -377,7 +386,8 @@ SCENARIOS: list[dict] = [
     },
     {
         "key": "cancellation",
-        "entities": ["5001234", "1200"],
+        "entities": ["5001234"],
+        "soft_entities": ["1200"],
         "en": [
             ("A", "Thank you for calling Bright Travel. This is Meena. How may I help?"),
             ("C", "I want to cancel booking 5 0 0 1 2 3 4 and know the cancellation charge."),
@@ -426,7 +436,8 @@ SCENARIOS: list[dict] = [
     },
     {
         "key": "billing_dispute",
-        "entities": ["749", "9976543210"],
+        "entities": ["9976543210"],
+        "soft_entities": ["749"],
         "en": [
             ("A", "Bright Mobile billing, this is Sanjay. How can I help?"),
             ("C", "My bill is seven hundred and forty nine rupees but I was charged twice this month."),
@@ -475,7 +486,8 @@ SCENARIOS: list[dict] = [
     },
     {
         "key": "warranty_claim",
-        "entities": ["75409", "18"],
+        "entities": ["75409"],
+        "soft_entities": ["18"],
         "en": [
             ("A", "Bright Retail service desk, this is Farhan. How may I help you?"),
             ("C", "My washing machine is under warranty but the service centre is asking for payment."),
@@ -667,6 +679,7 @@ async def build(condition: str, scenario: dict, cache: Path, audio_dir: Path,
         "speakers": 2,
         "duration_s": round(audio.size / sr, 1),
         "entities": scenario["entities"],
+        "soft_entities": scenario.get("soft_entities", []),
         "synthetic": True,
         "license": "generated for evaluation",
     }

@@ -60,6 +60,9 @@ chunking:
     min_silence_ms: 500
     min_speech_ms: 250
     speech_pad_ms: 400             # round each region by 400 ms; trimming a word costs accuracy
+    # 0.5 (upstream default) loses ~half the speech on 8 kHz telephone audio, which is
+    # what call-centre recordings are. 0.2 recovers it; wideband results are unchanged.
+    threshold: 0.2
 
 lid:
   strategy: whisper-aggregate

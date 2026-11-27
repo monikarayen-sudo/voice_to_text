@@ -74,6 +74,28 @@ def char_error_rate(reference: str, hypothesis: str, language: str | None = None
         return _levenshtein_ratio(list(ref), list(hyp))
 
 
+def entity_recall(entities: list[str], hypothesis: str, language: str | None = None) -> float | None:
+    """Fraction of caller-critical entities (IDs, numbers, amounts) found verbatim.
+
+    A customer-care transcript is useless if the order ID or the phone number is wrong,
+    even at a good WER, so this is scored separately. Digits are compared with the
+    spaces/commas a speaker pauses on removed, so "4 7 2 9" matches "4729".
+    """
+    if not entities:
+        return None
+    hyp = _compact_digits(normalize(hypothesis, language))
+    found = 0
+    for entity in entities:
+        needle = _compact_digits(normalize(entity, language))
+        if needle and needle in hyp:
+            found += 1
+    return found / len(entities)
+
+
+def _compact_digits(text: str) -> str:
+    return re.sub(r"(?<=\d)[\s\-.,]+(?=\d)", "", text)
+
+
 def _levenshtein_ratio(ref: list, hyp: list) -> float:
     n, m = len(ref), len(hyp)
     if n == 0:

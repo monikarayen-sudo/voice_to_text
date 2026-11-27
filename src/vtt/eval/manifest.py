@@ -18,6 +18,7 @@ class EvalItem:
     speakers: int = 1
     duration_s: float | None = None
     license: str = "unknown"
+    entities: list[str] = field(default_factory=list)
 
 
 def load_manifest(path: Path) -> list[EvalItem]:
@@ -39,6 +40,7 @@ def load_manifest(path: Path) -> list[EvalItem]:
                 speakers=raw.get("speakers", 1),
                 duration_s=raw.get("duration_s"),
                 license=raw.get("license", "unknown"),
+                entities=raw.get("entities", []),
             )
         )
     return items

@@ -1,46 +1,81 @@
 # Evaluation set
 
-`manifest.jsonl` lists the recordings used for accuracy measurement.
+The product is used by a **customer-care team**, so evaluation focuses on calls:
 
-- Audio goes in `eval/audio/` and is **gitignored** (do not commit speech).
-- Human-checked references go in `eval/references/{id}.txt`.
-- Sources:
-  - FLEURS (`en_us`, `ta_in`, `hi_in`, `es_419`, `fr_fr`, `de_de`, `pt_br`, `it_it`, `ar_eg`,
-    `cmn_hans_cn`) for reproducible read-speech references (eval only, never shipped).
-  - Consented team recordings for conversational/interview and code-switched clips.
+| condition | what it covers |
+|---|---|
+| `en` | English calls (agent + customer) |
+| `ta` | Tamil calls |
+| `hi` | Hindi calls |
+| `en+ta` | Tanglish: English agent, Tamil customer, mixed inside the turn |
+| `en+hi` | Hinglish: English agent, Hindi customer, mixed inside the turn |
 
-## Manifests
+Extended languages (es/fr/de/pt/it/ar/zh) are supported by the product but are **not**
+part of the current test focus; their test data was removed.
+
+## Sets
 
 | file | contents |
 |---|---|
-| `manifest_fleurs.jsonl` | 30 clips: 10 each for en, ta, hi |
-| `manifest_fleurs_extended.jsonl` | 70 clips: 10 each for es, fr, de, pt, it, ar, zh |
-| `manifest_fleurs_mixed.jsonl` | 10 clips: 5 sentence-level en+ta, 5 en+hi (built from FLEURS turns) |
-| `manifest_all.jsonl` | all 110 clips above, for one full run |
+| `manifest_callcentre.jsonl` | **primary set.** 11 call scenarios x 5 conditions = 55 calls, synthesized agent/customer dialogues, degraded to 8 kHz telephony |
+| `manifest_fleurs.jsonl` | 30 real human clips (10 each en/ta/hi), read speech — regression check that we are not tuned to synthetic audio |
 | `manifest.jsonl` | older hand-made set (kept for reference) |
 
-Build the audio and references:
+Audio lives in `eval/audio/` and is **gitignored** (never commit speech). References are in
+`eval/references/{id}.txt`.
+
+## Call-centre set
+
+`scripts/make_callcentre_eval.py` generates it. It exists because read speech does not
+represent a support call:
+
+- **two speakers** per call (agent + customer) with different voices;
+- **telephony channel**: band-limited to 300–3400 Hz and resampled to **8 kHz**, plus a
+  low noise floor — this is the condition that exposed the VAD bug (at Silero's default
+  threshold, half the speech in a phone call was discarded);
+- **entities**: order IDs, phone numbers, pin codes, amounts, dates, ticket numbers,
+  spoken digit by digit, as customers actually read them;
+- **code-mixing inside a turn**, not just alternating turns (`"நான் ஒரு order போட்டேன்,
+  ஆனால் இன்னும் delivery ஆகல"`).
+
+Scenarios: order status, refund, payment failure, plan change, delivery delay, address
+change, product defect, cancellation, billing dispute, warranty claim, escalation.
+
+Rebuild:
 
 ```powershell
-.\.venv\Scripts\python scripts\fetch_fleurs.py --configs en_us ta_in hi_in --count 10
-.\.venv\Scripts\python scripts\fetch_fleurs.py --configs es_419 fr_fr de_de pt_br it_it ar_eg cmn_hans_cn --count 10 --manifest eval\manifest_fleurs_extended.jsonl
-.\.venv\Scripts\python scripts\make_mixed_eval.py --pairs en:ta en:hi --count 5
+.\.venv\Scripts\python scripts\make_callcentre_eval.py            # all 5 conditions
+.\.venv\Scripts\python scripts\make_callcentre_eval.py --scenarios 3
+.\.venv\Scripts\python scripts\make_callcentre_eval.py --no-telephony   # wideband control
 ```
 
-`es_419` and `it_it` exceed the datasets-server row-group limit, so the fetcher falls back to
-the Hub's parquet files (cached in `eval/.cache/`, needs `pyarrow`).
+The audio is **synthetic** (Edge TTS, dev-time only, invented text). No customer audio is
+used or generated from real calls. TTS is cleaner than a real call even after the telephony
+degradation, so treat absolute WER as optimistic and watch *relative* differences and
+entity recall.
 
-The mixed set is **sentence-level** code-switching (alternating English and Tamil/Hindi turns
-with short silences). Real Tanglish/Hinglish also switches inside a sentence, which local models
-do not handle well; treat the mixed numbers as a proxy and use the cloud backstop for production
-code-mixed audio. Compare the two local strategies with
-`--mixed-strategy base_per_chunk|indic_model`.
+## Metrics
+
+`vtt eval` writes `per_file.csv`, `per_language.csv` and `confusion.csv`:
+
+- **WER / CER** — word error rate; CER is primary for unspaced scripts.
+- **entity_recall** — fraction of caller-critical IDs/numbers found verbatim in the
+  transcript. A transcript with one wrong digit in an order ID is useless to an agent even
+  at a good WER, so this is tracked separately.
+- **LID** — detected language vs expected, plus a confusion matrix.
+- **RTF** — processing seconds per audio second.
 
 Run:
 
 ```powershell
-.\.venv\Scripts\python -m vtt.cli eval --manifest eval\manifest_all.jsonl --beam 1 --out results\fleurs_all
+.\.venv\Scripts\python -m vtt.cli eval --manifest eval\manifest_callcentre.jsonl --beam 1 --out results\cc_main
 ```
 
-Outputs per run: `per_file.csv` (hypothesis per clip), `per_language.csv` (WER/CER/LID/RTF),
-`confusion.csv` (expected vs detected language).
+## FLEURS (real-speech regression)
+
+```powershell
+.\.venv\Scripts\python scripts\fetch_fleurs.py --configs en_us ta_in hi_in --count 10
+```
+
+FLEURS is CC-BY-4.0, eval only, never shipped. It is read news speech, not calls, so it is
+used only to confirm that changes which help synthetic calls do not hurt real human audio.

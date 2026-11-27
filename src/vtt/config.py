@@ -35,6 +35,12 @@ class VADConfig(BaseModel):
     min_silence_ms: int = 500
     min_speech_ms: int = 250
     speech_pad_ms: int = 400
+    # Silero speech probability threshold. 0.5 is the upstream default and works on
+    # wideband audio, but on narrowband (8 kHz) telephone calls — which is exactly what
+    # a call-centre product receives — half the speech falls below it and whole turns
+    # are discarded. 0.2 recovers the same regions as wideband; 0.15 starts merging
+    # turns across silence.
+    threshold: float = 0.2
 
 
 class ChunkingConfig(BaseModel):

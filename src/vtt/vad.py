@@ -30,6 +30,7 @@ def speech_regions(waveform, cfg, sample_rate: int = 16000) -> list[SpeechRegion
             min_silence_duration_ms=cfg.chunking.vad.min_silence_ms,
             min_speech_duration_ms=cfg.chunking.vad.min_speech_ms,
             speech_pad_ms=cfg.chunking.vad.speech_pad_ms,
+            threshold=cfg.chunking.vad.threshold,
         )
         raw = get_speech_timestamps(waveform, opts)
         regions = [

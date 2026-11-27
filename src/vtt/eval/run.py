@@ -13,7 +13,7 @@ from ..models import FileRecord, FileStatus, JobRecord
 from ..pipeline import PipelineError, transcribe_file
 from ..storage import new_id
 from .manifest import load_manifest
-from .metrics import UNSPACED_LANGS, char_error_rate, word_error_rate
+from .metrics import UNSPACED_LANGS, char_error_rate, entity_recall, word_error_rate
 
 # PRD targets. Extended languages and the mixed cases are reported honestly with no
 # promised target (see PLAN.md), so they intentionally have no entry here.
@@ -44,6 +44,7 @@ def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None
             reference = item.reference.read_text(encoding="utf-8").strip() if item.reference and item.reference.exists() else ""
             wer = word_error_rate(reference, hypothesis, item.language) if reference else None
             cer = char_error_rate(reference, hypothesis, item.language) if reference else None
+            ents = entity_recall(item.entities, hypothesis, item.language)
             rows.append({
                 "id": item.id,
                 "language": item.language,
@@ -53,6 +54,7 @@ def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None
                 "detected_langs": "+".join(transcript.language.detected),
                 "wer": wer,
                 "cer": cer,
+                "entity_recall": ents,
                 "rtf": transcript.processing.rtf,
                 "processing_s": transcript.processing.processing_s,
                 "cost_usd": transcript.processing.cost_usd,
@@ -62,7 +64,7 @@ def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None
         except PipelineError as exc:
             rows.append({"id": item.id, "language": item.language, "detected": "error",
                          "lid_correct": 0, "mixed_detected": 0, "detected_langs": "",
-                         "wer": None, "cer": None, "rtf": None,
+                         "wer": None, "cer": None, "entity_recall": None, "rtf": None,
                          "processing_s": None, "cost_usd": None, "condition": item.condition,
                          "hypothesis": f"ERROR: {exc}"})
 
@@ -97,7 +99,9 @@ def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: 
         writer.writeheader()
         writer.writerows(rows)
 
-    agg: dict[str, dict] = defaultdict(lambda: {"n": 0, "wer": [], "cer": [], "lid": 0, "rtf": []})
+    agg: dict[str, dict] = defaultdict(
+        lambda: {"n": 0, "wer": [], "cer": [], "ents": [], "lid": 0, "rtf": []}
+    )
     for row in rows:
         lang = row["language"]
         agg[lang]["n"] += 1
@@ -106,22 +110,26 @@ def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: 
             agg[lang]["wer"].append(row["wer"])
         if row["cer"] is not None:
             agg[lang]["cer"].append(row["cer"])
+        if row.get("entity_recall") is not None:
+            agg[lang]["ents"].append(row["entity_recall"])
         if row["rtf"] is not None:
             agg[lang]["rtf"].append(row["rtf"])
 
     per_lang = out_dir / "per_language.csv"
     with per_lang.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.writer(fh)
-        writer.writerow(["language", "n", "wer", "cer", "lid_accuracy", "rtf", "target_wer", "pass",
-                         "primary_metric"])
+        writer.writerow(["language", "n", "wer", "cer", "entity_recall", "lid_accuracy", "rtf",
+                         "target_wer", "pass", "primary_metric"])
         for lang, a in sorted(agg.items()):
             wer = sum(a["wer"]) / len(a["wer"]) if a["wer"] else None
             cer = sum(a["cer"]) / len(a["cer"]) if a["cer"] else None
+            ents = sum(a["ents"]) / len(a["ents"]) if a["ents"] else None
             rtf = sum(a["rtf"]) / len(a["rtf"]) if a["rtf"] else None
             target = DEFAULT_TARGETS.get(lang)
             ok = bool(wer is not None and target is not None and wer <= target)
-            writer.writerow([lang, a["n"], _f(wer), _f(cer), f"{a['lid']}/{a['n']}", _f(rtf),
-                             target if target else "", "yes" if ok else ("n/a" if target is None else "no"),
+            writer.writerow([lang, a["n"], _f(wer), _f(cer), _f(ents), f"{a['lid']}/{a['n']}",
+                             _f(rtf), target if target else "",
+                             "yes" if ok else ("n/a" if target is None else "no"),
                              "cer" if lang in UNSPACED_LANGS else "wer"])
 
     _write_confusion(out_dir, rows)
@@ -160,7 +168,11 @@ def _summary_text(out_dir: Path, rows: list[dict]) -> str:
             metric = f"CER={_f(cer)} (WER n/a, unspaced script)"
         else:
             metric = f"WER={_f(avg)}"
-        lines.append(f"  {lang}: n={len(items)}, {metric}, LID={lid}/{len(items)} {flag}")
+        ents = _avg(items, "entity_recall")
+        extra = f", entities={_f(ents)}" if ents is not None else ""
+        lines.append(
+            f"  {lang}: n={len(items)}, {metric}{extra}, LID={lid}/{len(items)} {flag}"
+        )
     return "\n".join(lines)
 
 

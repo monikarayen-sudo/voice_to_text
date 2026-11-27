@@ -2,6 +2,18 @@
 
 One entry per significant choice. Keep it short.
 
+## 2026-11-27 — Evaluation focus: customer-care calls
+
+The customer is a customer-care company, so the primary eval set is agent/customer calls in
+English, Tamil, Hindi, Tanglish and Hinglish, degraded to 8 kHz telephony, with order IDs and
+phone numbers scored by entity recall. Extended-language test data was removed; those languages
+stay supported by the product but are not part of the current test focus.
+
+Consequence worth recording: the call-centre set immediately exposed a bug that read-speech
+evaluation could not. Silero VAD at its default threshold (0.5) discards roughly half the speech
+in narrowband telephone audio, so whole turns vanished from real calls. Wideband benchmarks never
+showed it.
+
 ## 2026-11-26 — Language scope: 10 languages + mixed
 
 English, Tamil, Hindi (priority, dedicated models) plus Spanish, French, German, Portuguese,

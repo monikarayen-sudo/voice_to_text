@@ -23,7 +23,23 @@ current test focus (their test data was removed).
 
 ## Measured (details in `docs/ACCURACY.md`)
 
-<!-- STATUS_NUMBERS -->
+**Customer-care calls** (55 calls, 8 kHz telephony, two speakers, 11 support scenarios):
+
+| condition | WER | CER | entity recall | LID | RTF |
+|---|---|---|---|---|---|
+| English | 0.186 | 0.095 | 0.833 | 11/11 | 0.76 |
+| Tamil | 0.317 | 0.076 | 0.852 | 11/11 | 1.88 |
+| Hindi | 0.315 | 0.177 | 0.926 | 11/11 | 1.33 |
+| en–ta | 0.380 | 0.270 | 0.759 | 11/11 | 1.79 |
+| en–hi | 0.479 | 0.362 | 0.889 | 11/11 | 1.98 |
+
+**Read-speech regression** (30 real FLEURS clips): en 8.0% (pass), hi 11.0% (pass),
+ta 22.6% — 12.7% excluding one repetition-loop clip. LID 30/30.
+
+- Entity recall (digit-spoken IDs) is 0.83–0.93; that is the metric that matters for support work.
+- Speed: only English meets RTF ≤ 0.75 on calls. Calls are many short turns and Whisper pads every
+  decode to 30 s, so batch decoding is the next real optimisation.
+- The call set is **synthetic** (TTS + telephony degradation). No customer audio is used.
 
 ## What is not done yet
 

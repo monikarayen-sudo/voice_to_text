@@ -45,20 +45,21 @@ ticket, booking) present verbatim.
 
 | condition | n | WER | CER | entity recall | LID | RTF |
 |---|---|---|---|---|---|---|
-| English | 11 | **0.186** | 0.095 | **0.833** | 11/11 | 0.84 |
-| Tamil | 11 | 0.317 | 0.143 | 0.852 | 11/11 | 1.47 |
-| Hindi | 11 | 0.315 | 0.398 | **0.926** | 11/11 | 0.76 |
-| en–ta (Tanglish) | 11 | 0.380 | 0.270 | 0.759 | 11/11 | 1.85 |
-| en–hi (Hinglish) | 11 | 0.479 | 0.385 | 0.889 | 11/11 | 2.04 |
+| English | 11 | **0.186** | 0.095 | **0.833** | 11/11 | 0.76 |
+| Tamil | 11 | 0.317 | **0.076** | 0.852 | 11/11 | 1.88 |
+| Hindi | 11 | 0.315 | 0.177 | **0.926** | 11/11 | 1.33 |
+| en–ta (Tanglish) | 11 | 0.380 | 0.270 | 0.759 | 11/11 | 1.79 |
+| en–hi (Hinglish) | 11 | 0.479 | 0.362 | 0.889 | 11/11 | 1.98 |
 
 Reproduce: `vtt eval --manifest eval/manifest_callcentre.jsonl --beam 1 --out results/cc_release`
 
 **How to read this.** Entity recall is the number that matters operationally: an agent needs
 `4729138`, not a fluent paragraph. It is 0.83–0.93 per language, and those misses are usually
-a single wrong digit, not a missing ID. WER is dominated by two things that are *not* caller
+a single wrong digit, not a missing ID. WER is dominated by things that are *not* caller
 content: English loanwords inside Tamil/Hindi speech (the fine-tune writes them in the target
 script, the reference keeps them in Latin) and Indian English names/products
-("Bright Retail" → "Bright Brind"). CER is the fairer comparison for the Indic languages.
+("Bright Retail" → "Bright Brind"). CER tells a different story — Tamil **7.6%**, Hindi 17.7% —
+so treat WER on Indic languages as a conservative bound.
 
 **Targets.** The PRD targets are English ≤10% and Hindi ≤15% WER on *clear speech*; these are
 8 kHz two-speaker calls, so the numbers are not directly comparable to the read-speech table
@@ -70,9 +71,10 @@ models, so English stays Latin and Tamil/Hindi keeps its script, but code-switch
 sentence cannot be split by any per-turn routing. en–ta and en–hi are on the cloud-backstop
 list precisely for this.
 
-**Speed.** English and Hindi meet RTF ≤ 0.75 on calls; Tamil (1.47) and mixed (1.85–2.04) do
-not. The cause is structural: a call is many short turns and Whisper pads every decode to a
-30 s window. Batching decodes is the planned fix, not a model change.
+**Speed.** Only English meets RTF ≤ 0.75 on calls (0.76). Hindi is 1.33, Tamil 1.88, mixed
+1.79–1.98. The cause is structural: a call is many short turns and Whisper pads every decode to
+a 30 s window, so short turns waste most of the compute. Batch decoding is the planned fix; the
+fine-tune models are already the right size (their read-speech RTF is 0.65–0.75).
 
 
 ## Real-speech regression (FLEURS, read speech)
@@ -84,11 +86,17 @@ that changes which help synthetic calls do not hurt real audio.
 |---|---|---|---|---|---|
 | en | 10 | **0.080** | 0.031 | 10/10 | **PASS** (≤ 10%) |
 | hi | 10 | **0.110** | 0.035 | 10/10 | **PASS** (≤ 15%) |
-| ta | 10 | **0.126** | 0.033 | 10/10 | **PASS** (≤ 15% locally) |
+| ta | 10 | 0.226 | 0.126 | 10/10 | above target; **0.127 excluding one loop** |
 
-Tamil now meets the 15% target on read speech **locally**, without the cloud backstop. The
-remaining Tamil risk is a repetition loop in one clip, which the collapse rule handles and the
-quality flags report.
+Tamil's mean is dominated by a single clip (`ta_07`, 16.2 s, WER 1.125) where the fine-tune
+repeats the sentence. Excluding it, Tamil is **12.7% WER / 4.0% CER** — inside the 15% target
+locally, without the cloud backstop.
+
+`ta_07` is the price of the call-centre unit cap: the clip is two clauses separated by a 1.15 s
+pause, which is indistinguishable from a speaker turn without diarization, so it decodes as two
+units and the model repeats. Calls need the short cap (a 24 s unit silently dropped ~15 s of
+speech); read speech does not. The repetition is flagged `hallucination` in the report, and
+`collapse_repeats` removes the exact and near-exact forms.
 
 These clips are not the product benchmark: they are read news sentences, not calls.
 
@@ -130,8 +138,11 @@ Measured on the demo laptop (CPU int8, 16 threads, real speech):
 | vasista22/whisper-hindi-medium | 1 | **0.75** | 1 hour ≈ 45 min |
 | vasista22/whisper-tamil-medium | 1 | **0.65** | 1 hour ≈ 39 min |
 
-Target: RTF ≤ 0.75 (1-hour call in ≤ 45 min). `beam_size` defaults to 1; greedy decoding costs
-little accuracy and roughly halves decode time versus beam 5.
+Those are single-call benchmarks on concatenated read speech. **Call audio is slower** — see the
+per-condition RTF in the call-centre table (English 0.76, Hindi 1.33, Tamil 1.88, mixed ~1.9)
+because every short turn pays for a 30 s encoder window. Target: RTF ≤ 0.75 (1 h in ≤ 45 min).
+`beam_size` defaults to 1; greedy decoding costs little accuracy and roughly halves decode time
+versus beam 5.
 
 Two decoder settings matter as much as the model:
 

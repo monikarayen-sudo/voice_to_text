@@ -63,8 +63,12 @@ ingest -> decode (PyAV) -> VAD regions (Silero) -> LID -> model router
   CTranslate2 int8. Their timestamp tokens are unreliable, so segment times come from the
   **VAD speech regions**.
 - **Extended languages** use base `large-v3`.
-- **Mixed** en–hi uses the Hinglish fine-tune if available, else the base model; en–ta is
-  best-effort and flagged.
+- **Mixed en–ta / en–hi**: each VAD region is labelled with its language (cheap LID) and decoded by
+  that language's model, so English turns stay in Latin script and Tamil/Hindi turns keep their
+  script. Neighbouring regions of the same language are merged so a call costs a few decodes, not
+  one per turn. Best-effort and flagged; the cloud backstop is the path to guaranteed accuracy.
+- **Spoken digit runs** (Tamil/Hindi number words) are collapsed to numerals so an agent can paste
+  an order ID or phone number; the report says when this happened.
 - **Low-confidence** segments are highlighted in the PDF and prefixed in the TXT; they are
   never deleted or rewritten.
 
@@ -92,8 +96,20 @@ concatenated FLEURS clips (real speech); see `docs/ACCURACY.md` for method and c
   `transcribe`/`batch`/`eval` to trade speed for accuracy.
 - If a language still misses the target, switch it to the small variant
   (`vasista22/whisper-tamil-small`, `vasista22/whisper-hindi-small`) in `config/default.yaml`.
-- Non-Latin scripts use a higher decoder compression-ratio threshold, which avoids expensive
-  temperature re-decodes.
+
+Three settings matter as much as the model, and each was found by measuring calls rather than
+read speech:
+
+- **Non-Latin decoder threshold is 4.0** (the confidence *flag* stays at 3.0). Tamil call audio
+  naturally sits at ~3.1 with correct text; at 3.0 every such window was re-decoded at six
+  temperatures — 117 s of compute for a 27 s window. See `confidence.decoder_compression_threshold`.
+- **VAD threshold is 0.2, not Silero's 0.5.** On 8 kHz telephone audio the default discarded about
+  half the speech and whole turns disappeared.
+- **LID runs on `tiny`** (~0.01 RTF) with escalation to turbo when a window is ambiguous. LID with
+  a large model cost ~1.1× realtime because Whisper pads every call to a 30 s window.
+
+Expect call audio to be slower than these read-speech numbers: calls are many short turns, and
+each decode pays for a full 30 s window.
 
 ## Privacy
 

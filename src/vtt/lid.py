@@ -23,6 +23,8 @@ RTL_LANGS = {"ar", "ur", "fa", "he"}
 # Local ASR covers exactly these languages; LID is constrained to this set so that
 # acoustically close pairs (e.g. Hindi vs Urdu) do not route to an unsupported language.
 SUPPORTED_LANGS = {"en", "ta", "hi", "es", "fr", "de", "pt", "it", "ar", "zh"}
+# Languages that get a second decode with their own fine-tune on code-mixed audio.
+INDIC_REFINE = {"ta", "hi"}
 
 
 @dataclass
@@ -48,11 +50,12 @@ def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) ->
 
     weight: dict[str, float] = defaultdict(float)
     prob_sum: dict[str, float] = defaultdict(float)
+    lid_model = cfg.asr.lid_model
     for w in windows:
         try:
-            _lang, prob, all_probs = engine.detect_language_full(w, logical="base")
+            _lang, prob, all_probs = engine.detect_language_full(w, logical=lid_model)
         except Exception:  # noqa: BLE001
-            _lang, prob, all_probs = engine.detect_language(w, logical="base")[0], 0.0, {}
+            _lang, prob, all_probs = engine.detect_language(w, logical=lid_model)[0], 0.0, {}
         # constrain to the supported set; pick the best supported language for this window
         if all_probs:
             pairs = all_probs.items() if hasattr(all_probs, "items") else all_probs

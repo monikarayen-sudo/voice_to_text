@@ -1,59 +1,86 @@
-"""Unit tests for per-unit model routing on code-mixed audio."""
+"""Unit tests for per-unit model routing on code-mixed audio.
 
-from types import SimpleNamespace
+The first decode *is* the language ID (the fast multilingual model reports the
+language it picked), so these tests drive a fake engine that records which model
+each unit was decoded with.
+"""
 
+from vtt.asr.base import AsrResult, AsrSegment
 from vtt.config import load_config
-from vtt.pipeline import _mixed_unit_route
+from vtt.pipeline import _mixed_unit_transcribe
 
 
 class FakeEngine:
-    def __init__(self, probs):
-        self.probs = probs
+    """Decodes with whatever language the caller hints; auto-detect returns `auto`."""
 
-    def detect_language_full(self, chunk, logical="base"):
-        return max(self.probs, key=self.probs.get), max(self.probs.values()), self.probs
+    def __init__(self, auto_language, text="ok"):
+        self.auto_language = auto_language
+        self.text = text
+        self.calls = []
+
+    def transcribe(self, samples, logical, language, word_timestamps,
+                   compression_ratio_threshold=None):
+        self.calls.append((logical, language))
+        lang = language or self.auto_language
+        return AsrResult(
+            segments=[AsrSegment(0.0, 1.0, f"{self.text}:{logical}")],
+            model_name=f"model-{logical}",
+            language=lang,
+            language_probability=0.9,
+        )
 
 
-def _rt(logical):
-    return SimpleNamespace(logical=logical)
-
-
-def test_english_unit_uses_english_model():
+def test_english_unit_keeps_the_fast_decode():
     cfg = load_config()
-    engine = FakeEngine({"en": 0.97, "ta": 0.01, "hi": 0.01})
-    assert _mixed_unit_route(engine, None, cfg, _rt("en+ta")) == ("en", "en")
+    engine = FakeEngine(auto_language="en")
+    result = _mixed_unit_transcribe(cfg, engine, None, 3.0)
+    assert result.model_name == "model-en"
+    assert engine.calls == [("en", None)], "no second decode for English units"
 
 
-def test_tamil_unit_uses_tamil_model():
+def test_tamil_unit_is_redecoded_with_the_fine_tune():
     cfg = load_config()
-    engine = FakeEngine({"en": 0.02, "ta": 0.95})
-    assert _mixed_unit_route(engine, None, cfg, _rt("en+ta")) == ("ta", "ta")
+    engine = FakeEngine(auto_language="ta")
+    result = _mixed_unit_transcribe(cfg, engine, None, 3.0)
+    assert result.model_name == "model-ta"
+    assert engine.calls == [("en", None), ("ta", "ta")]
 
 
-def test_hindi_unit_uses_hindi_model():
+def test_hindi_unit_is_redecoded_with_the_fine_tune():
     cfg = load_config()
-    engine = FakeEngine({"en": 0.05, "hi": 0.92})
-    assert _mixed_unit_route(engine, None, cfg, _rt("en_hi")) == ("hi", "hi")
+    engine = FakeEngine(auto_language="hi")
+    result = _mixed_unit_transcribe(cfg, engine, None, 3.0)
+    assert result.model_name == "model-hi"
 
 
-def test_ambiguous_unit_falls_back_to_base_auto_detect():
+def test_turbo_per_unit_skips_the_second_decode():
     cfg = load_config()
-    engine = FakeEngine({"en": 0.40, "ta": 0.35})
-    assert _mixed_unit_route(engine, None, cfg, _rt("en+ta")) == ("base", None)
+    engine = FakeEngine(auto_language="ta")
+    result = _mixed_unit_transcribe(cfg, engine, None, 3.0, refine=False)
+    assert result.model_name == "model-en"
+    assert engine.calls == [("en", None)]
 
 
-def test_language_outside_the_pair_falls_back():
+def test_extended_language_unit_is_not_forced_into_indic():
     cfg = load_config()
-    # Telugu should not be forced into the English/Tamil pair
-    engine = FakeEngine({"te": 0.9, "ta": 0.1})
-    assert _mixed_unit_route(engine, None, cfg, _rt("en+ta")) == ("base", None)
+    engine = FakeEngine(auto_language="es")
+    result = _mixed_unit_transcribe(cfg, engine, None, 3.0)
+    assert result.model_name == "model-en"
+    assert len(engine.calls) == 1
 
 
-def test_lid_failure_falls_back():
+def test_empty_fine_tune_output_keeps_the_fast_decode():
     cfg = load_config()
+    engine = FakeEngine(auto_language="ta")
 
-    class Boom:
-        def detect_language_full(self, chunk, logical="base"):
-            raise RuntimeError("model unavailable")
+    original = engine.transcribe
 
-    assert _mixed_unit_route(Boom(), None, cfg, _rt("en+hi")) == ("base", None)
+    def transcribe(samples, logical, language, word_timestamps, compression_ratio_threshold=None):
+        result = original(samples, logical, language, word_timestamps, compression_ratio_threshold)
+        if logical == "ta":
+            result.segments = []
+        return result
+
+    engine.transcribe = transcribe
+    result = _mixed_unit_transcribe(cfg, engine, None, 3.0)
+    assert result.model_name == "model-en"

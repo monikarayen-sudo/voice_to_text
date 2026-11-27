@@ -20,7 +20,7 @@ from .confidence import annotate_segment, compression_threshold
 from .config import Config
 from .db import Database
 from .ingest import IngestError, validate
-from .lid import LANG_NAMES
+from .lid import INDIC_REFINE, LANG_NAMES
 from .lid import detect as detect_language
 from .logging import file_logger
 from .merge import merge_units
@@ -238,26 +238,26 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, langua
     per_unit = rt.logical in {"en+ta", "en_hi"} and cfg.asr.mixed_strategy not in {
         "indic_model", "base_per_chunk"
     }
+    refine = per_unit and cfg.asr.mixed_strategy != "turbo_per_unit"
     for i, unit in enumerate(units):
         if cancel and cancel.is_set():
             raise PipelineError("asr", "cancelled", "cancelled by user")
         chunk = waveform[int(unit.start_s * sr): int(unit.end_s * sr)]
         if chunk.size == 0:
             continue
-        if per_unit:
-            logical, hint = _mixed_unit_route(engine, chunk, cfg, rt)
-        else:
-            logical, hint = rt.model_key, rt.language_hint
         word_ts = (not per_unit) and rt.timestamp_mode == "word"
-        try:
-            result = engine.transcribe(
-                chunk, logical=logical, language=hint,
-                word_timestamps=word_ts, compression_ratio_threshold=crt,
-            )
-        except AsrError:
-            # degrade, don't fail: retry with the base model
-            result = _fallback_transcribe(cfg, engine, chunk, rt, word_ts, crt)
-            model_fallback = True
+        if per_unit:
+            result = _mixed_unit_transcribe(cfg, engine, chunk, crt, refine)
+        else:
+            try:
+                result = engine.transcribe(
+                    chunk, logical=rt.model_key, language=rt.language_hint,
+                    word_timestamps=word_ts, compression_ratio_threshold=crt,
+                )
+            except AsrError:
+                # degrade, don't fail: retry with the base model
+                result = _fallback_transcribe(cfg, engine, chunk, rt, word_ts, crt)
+                model_fallback = True
         if result.model_name not in models_used:
             models_used.append(result.model_name)
         unit_results.append((unit, _retime_region(result.segments, unit, rt)))
@@ -267,26 +267,47 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, langua
     return unit_results, model_fallback, models_used or [rt.model_id]
 
 
-def _mixed_unit_route(engine, chunk, cfg, rt):
-    """Pick the model for a single VAD unit of code-mixed audio.
+def _mixed_unit_transcribe(cfg, engine, chunk, crt, refine=True):
+    """Decode one code-mixed VAD unit, choosing the model from the unit itself.
 
-    English turns go to the English model, Tamil/Hindi turns to the matching
-    fine-tune. An ambiguous unit falls back to the base model with auto detection,
-    which is better than guessing a language and forcing its script.
+    A separate language-ID pass would cost a whole extra 30 s encoder window per unit,
+    so the first pass *is* the language ID: the fast multilingual model decodes the unit
+    with automatic language detection and reports the language it picked. If that is
+    Tamil or Hindi, the unit is re-decoded with the matching fine-tune, which is much
+    better than the base model on Indic speech. English/other units keep the fast decode.
     """
-    candidates = {"en", "ta"} if rt.logical == "en+ta" else {"en", "hi"}
-    fallback = ("base", None)
     try:
-        _code, _prob, all_probs = engine.detect_language_full(chunk, logical="base")
-    except Exception:  # noqa: BLE001
-        return fallback
-    probs = {k: float(v) for k, v in dict(all_probs or {}).items() if k in candidates}
-    if not probs:
-        return fallback
-    best = max(probs, key=probs.get)
-    if probs[best] < cfg.lid.min_confidence:
-        return fallback
-    return (best, best)
+        first = engine.transcribe(
+            chunk, logical=cfg.asr.lid_model, language=None,
+            word_timestamps=False, compression_ratio_threshold=crt,
+        )
+    except AsrError:
+        return _fallback_result(cfg, engine, chunk, crt)
+
+    detected = (first.language or "").lower()
+    if not refine or detected not in INDIC_REFINE or detected not in cfg.asr.models:
+        return first
+    try:
+        refined = engine.transcribe(
+            chunk, logical=detected, language=detected,
+            word_timestamps=False, compression_ratio_threshold=crt,
+        )
+    except AsrError:
+        return first
+    # Keep the fast decode if the fine-tune produced nothing at all.
+    return refined if refined.segments else first
+
+
+def _fallback_result(cfg, engine, chunk, crt):
+    for logical in ("base", "en"):
+        try:
+            return engine.transcribe(
+                chunk, logical=logical, language=None,
+                word_timestamps=False, compression_ratio_threshold=crt,
+            )
+        except AsrError:
+            continue
+    raise AsrError("all local models failed")
 
 
 def _retime_region(segments: list[AsrSegment], unit: Unit, rt) -> list[AsrSegment]:

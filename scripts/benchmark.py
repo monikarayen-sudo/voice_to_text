@@ -21,7 +21,8 @@ import numpy as np  # noqa: E402
 from vtt.config import load_config  # noqa: E402
 from vtt.storage import ensure_dirs  # noqa: E402
 
-LANG_HINTS = {"en": "en", "ta": "ta", "hi": "hi", "base": None, "en_hi": None}
+LANG_HINTS = {"en": "en", "ta": "ta", "hi": "hi", "base": None, "en_hi": None,
+              "es": "es", "fr": "fr", "de": "de", "pt": "pt", "it": "it", "ar": "ar", "zh": "zh"}
 WORD_TS = {"en": True, "ta": False, "hi": False, "base": True, "en_hi": True}
 # script-aware decoder fallback threshold (see vtt.confidence.compression_threshold)
 CRT = {"ta": 3.0, "hi": 3.0, "ar": 3.0, "zh": 3.0}

@@ -28,6 +28,9 @@ asr:
     hi_fallback: vasista22/whisper-hindi-small
     base: large-v3               # extended languages: es, fr, de, pt, it, ar, zh
     en_hi: large-v3              # mixed en-hi; swap to a Hinglish fine-tune once its licence is verified
+  # Language ID uses the fast multilingual model (turbo). Whisper pads every call to a
+  # 30 s window, so LID with large-v3 cost ~1.2x realtime on short files by itself.
+  lid_model: en
   timestamp_mode:                # word timestamps only for base Whisper models
     en: word
     ta: vad_region
@@ -35,7 +38,8 @@ asr:
     base: word
     en_hi: word
   # Mixed en+ta / en+hi decoding:
-  #   per_unit_route = each VAD unit decoded by the model for its own language (default)
+  #   per_unit_route = fast pass per unit, Indic units re-decoded with the fine-tune (default)
+  #   turbo_per_unit = same but never re-decode (fastest, weaker Indic)
   #   base_per_chunk = base model, each unit auto-detects its own language
   #   indic_model    = force the Tamil/Hindi fine-tune (all text in that script)
   mixed_strategy: per_unit_route

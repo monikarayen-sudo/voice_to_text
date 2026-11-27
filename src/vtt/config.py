@@ -59,8 +59,14 @@ class AsrConfig(BaseModel):
     compression_ratio_threshold: float = 2.4
     models: dict[str, str] = Field(default_factory=dict)
     timestamp_mode: dict[str, str] = Field(default_factory=dict)
+    # Logical model used for language identification and as the first pass on
+    # code-mixed audio. "en" is large-v3-turbo: multilingual, and ~3x cheaper than
+    # large-v3, so LID no longer costs a full large-v3 encode per window.
+    lid_model: str = "en"
     # How mixed en+ta / en+hi audio is decoded:
-    #   per_unit_route - each VAD unit is decoded by the model for its own language (default)
+    #   per_unit_route - fast multilingual pass per VAD unit, Indic units re-decoded
+    #                    with the Tamil/Hindi fine-tune (default)
+    #   turbo_per_unit - as above but never re-decode (fastest; weaker Indic)
     #   base_per_chunk - base Whisper with per-unit auto language detection
     #   indic_model    - force the Tamil/Hindi fine-tune (all text in that script)
     mixed_strategy: str = "per_unit_route"

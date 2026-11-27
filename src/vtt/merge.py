@@ -34,16 +34,20 @@ def collapse_repeats(text: str, min_tokens: int = 3, similarity: float = 0.85) -
         tail = tokens[size:]
         if len(tail) >= min_tokens and tokens[: len(tail)] == tail:
             return " ".join(tokens[:size])
-    # 2. Near-exact repeat: the segment is (almost) exactly a repetition of one period.
-    #    Compare *disjoint* blocks — comparing a prefix with a shifted suffix always
-    #    overlaps and matched ordinary speech, truncating whole transcripts.
-    for period in range(8, n // 2 + 1):
-        reps = n // period
-        if reps < 2 or n - reps * period > period // 3:
+    # 2. Near-exact repeat: the segment is (almost) a repetition of one period, possibly
+    #    with the last copy truncated mid-sentence (the usual Whisper loop shape).
+    #    Compare *disjoint* consecutive blocks — comparing a prefix with a shifted suffix
+    #    always overlaps and matched ordinary speech, truncating whole transcripts.
+    for period in range(8, min(n // 2 + 4, n - 3) + 1):
+        blocks = [tokens[i:i + period] for i in range(0, n, period)]
+        if len(blocks) < 2:
             continue
-        blocks = [tokens[i * period:(i + 1) * period] for i in range(reps)]
-        if all(_ratio(blocks[0], block) >= similarity for block in blocks[1:]):
-            return " ".join(tokens[:period])
+        base = blocks[0]
+        others = [b for b in blocks[1:] if len(b) >= 4]
+        if not others:
+            continue
+        if all(_ratio(base[: len(b)], b) >= similarity for b in others):
+            return " ".join(base)
     return text
 
 

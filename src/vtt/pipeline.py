@@ -116,9 +116,15 @@ def transcribe_file(
         # --- Stage 4/5: chunk + ASR ---
         # Code-mixed audio is decoded per VAD region so each speaker turn can be
         # detected in its own language; nothing else needs that split.
+        # Indic fine-tunes drop content when a unit glues several turns together, so the
+        # *merge* cap is short; a single long utterance keeps its natural length.
+        merge_cap = None
+        if rt.timestamp_mode == "vad_region" or rt.logical in {"en+ta", "en_hi"}:
+            merge_cap = min(cfg.chunking.max_seconds, cfg.chunking.indic_max_seconds)
         units = build_units(
             regions, rt.timestamp_mode, cfg.chunking.max_seconds,
             cfg.chunking.overlap_seconds, per_region=rt.logical in {"en+ta", "en_hi"},
+            merge_seconds=merge_cap,
         )
         unit_results, model_fallback, models_used = _run_asr(
             cfg, engine, waveform, units, rt, db, rec, cancel, progress, lid.code
@@ -396,7 +402,9 @@ def _group_mixed_units(engine, waveform, units, cfg, sr=16000, candidates=None,
         if grouped:
             prev = grouped[-1]
             same = prev.language == label
-            fits = unit.end_s - prev.start_s <= cfg.chunking.max_seconds
+            fits = unit.end_s - prev.start_s <= min(
+                cfg.chunking.max_seconds, cfg.chunking.indic_max_seconds
+            )
             if same and fits:
                 grouped[-1] = Unit(
                     index=prev.index, start_s=prev.start_s, end_s=unit.end_s,

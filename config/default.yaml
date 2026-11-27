@@ -66,6 +66,9 @@ languages:
 
 chunking:
   max_seconds: 28
+  # Indic fine-tunes truncate long-form audio (a 24 s Hindi unit dropped ~15 s of speech).
+  # 10 s units recover roughly 50% more text on calls.
+  indic_max_seconds: 10
   overlap_seconds: 0.5
   vad:
     min_silence_ms: 500

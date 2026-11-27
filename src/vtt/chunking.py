@@ -63,6 +63,7 @@ def build_units(
     max_seconds: float = 28.0,
     overlap_seconds: float = 0.5,
     per_region: bool = False,
+    merge_seconds: float | None = None,
 ) -> list[Unit]:
     """Plan ASR units.
 
@@ -70,6 +71,12 @@ def build_units(
     Code-mixed audio needs this: merging an English turn and a Tamil turn into one
     28 s unit forces a single language choice for both, which is exactly how the
     mixed path used to lose half the transcript.
+
+    `merge_seconds` caps how much *merged* speech a unit may contain while a single
+    continuous region is still allowed up to `max_seconds`. That distinction matters:
+    Indic fine-tunes silently drop content when a unit glues several turns together,
+    but they are fine with one long utterance — splitting a genuine sentence costs
+    accuracy (and re-triggers repetition loops).
     """
     if not regions:
         return []
@@ -87,11 +94,13 @@ def build_units(
 
     if mode == "vad_region":
         # Whisper pads every unit to a 30 s window, so very short units waste encoder time.
-        # Merge up to ~28 s (like the word path); the script-aware compression threshold
-        # prevents the repetition loops that allowed long regions to go wrong before.
-        region_cap = max_seconds
-        for region in _merge_regions(regions, gap_s=1.5, max_total=max_seconds - 1.0):
-            for start, end in _split_long_span(region.start_s, region.end_s, region_cap, overlap_seconds):
+        # Merge nearby turns, but never glue together more than `merge_seconds` of speech;
+        # a single region keeps its natural length.
+        merge_total = merge_seconds if merge_seconds else max_seconds - 1.0
+        for region in _merge_regions(regions, gap_s=1.5, max_total=merge_total):
+            for start, end in _split_long_span(
+                region.start_s, region.end_s, max_seconds, overlap_seconds
+            ):
                 units.append(Unit(index=len(units), start_s=start, end_s=end, regions=[region]))
         return _stamp_overlap(units, overlap_seconds)
 

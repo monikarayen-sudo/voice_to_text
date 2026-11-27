@@ -47,6 +47,10 @@ class ChunkingConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     max_seconds: float = 28.0
+    # Tamil/Hindi fine-tunes truncate long-form audio: on a 24 s unit the Hindi model wrote
+    # one turn and silently dropped the other ~15 s. Capping Indic units at 10 s recovered
+    # ~50% more text on calls, at the cost of more decode calls.
+    indic_max_seconds: float = 10.0
     overlap_seconds: float = 0.5
     vad: VADConfig = Field(default_factory=VADConfig)
 

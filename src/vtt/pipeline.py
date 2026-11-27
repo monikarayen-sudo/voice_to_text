@@ -186,7 +186,7 @@ def transcribe_file(
             timestamp_mode=rt.timestamp_mode,
             compute_type=cfg.asr.compute_type,
             device=cfg.asr.device,
-            unit_seconds=cfg.chunking.max_seconds,
+            unit_seconds=merge_cap or cfg.chunking.max_seconds,
             overlap_seconds=cfg.chunking.overlap_seconds,
             processing_s=round(processing_s, 1),
             rtf=round(rtf, 3) if rtf else None,

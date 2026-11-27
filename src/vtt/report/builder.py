@@ -61,7 +61,7 @@ def write_outputs(
     result: dict[str, object] = {"errors": []}
 
     txt_path = out_dir / f"{stem}_transcript.txt"
-    atomic_write_text(txt_path, render_txt(transcript))
+    atomic_write_text(txt_path, render_txt(transcript), bom=True)
     result["txt"] = txt_path
 
     # Canonical JSON is always written (internal + optional download) so reports can

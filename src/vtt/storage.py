@@ -55,8 +55,16 @@ def unique_path(path: Path) -> Path:
     raise FileExistsError(f"could not find a free name for {path}")
 
 
-def atomic_write_text(path: Path, text: str) -> None:
-    _atomic_write_bytes(path, text.encode("utf-8"))
+def atomic_write_text(path: Path, text: str, bom: bool = False) -> None:
+    """Write UTF-8 text atomically.
+
+    `bom=True` prefixes a UTF-8 BOM so the TXT report opens with correct Tamil/Hindi
+    text in Windows tools that assume the system codepage (older Notepad, Excel).
+    """
+    data = text.encode("utf-8")
+    if bom and not data.startswith(b"\xef\xbb\xbf"):
+        data = b"\xef\xbb\xbf" + data
+    _atomic_write_bytes(path, data)
 
 
 def atomic_write_bytes(path: Path, data: bytes) -> None:

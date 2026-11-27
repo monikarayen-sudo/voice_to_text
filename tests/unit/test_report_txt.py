@@ -35,3 +35,14 @@ def test_txt_contains_key_fields():
     assert "[LOW CONFIDENCE]" in text
     assert "QUALITY NOTES" in text
     assert "PROCESSING DETAILS" in text
+
+
+def test_txt_opens_in_windows_tools(tmp_path):
+    """A BOM keeps Tamil/Hindi readable in tools that assume the system codepage."""
+    from vtt.storage import atomic_write_text
+
+    path = tmp_path / "r_transcript.txt"
+    atomic_write_text(path, render_txt(_sample()), bom=True)
+    data = path.read_bytes()
+    assert data.startswith(b"\xef\xbb\xbf")
+    assert "வணக்கம்" in data.decode("utf-8-sig")

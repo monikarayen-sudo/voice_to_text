@@ -34,6 +34,10 @@ asr:
     hi: vad_region
     base: word
     en_hi: word
+  # Mixed en+ta / en+hi decoding:
+  #   base_per_chunk = base model, each VAD unit auto-detects its own language
+  #   indic_model    = force the Tamil/Hindi fine-tune (all text in that script)
+  mixed_strategy: base_per_chunk
 
 languages:
   priority: [en, ta, hi]

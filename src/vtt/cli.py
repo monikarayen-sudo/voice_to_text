@@ -156,6 +156,9 @@ def eval(
     manifest: Path = typer.Option(..., "--manifest", help="Eval manifest JSONL."),
     out: Path = typer.Option(Path("results"), "--out"),
     models: str | None = typer.Option(None, "--models", help="Optional model overrides, e.g. en:large-v3-turbo,ta:..."),
+    mixed_strategy: str | None = typer.Option(
+        None, "--mixed-strategy", help="Mixed decoding: base_per_chunk (default) or indic_model."
+    ),
     beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest, 5 = default)."),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
@@ -165,6 +168,8 @@ def eval(
     cfg = _load(config)
     if beam:
         cfg.asr.beam_size = beam
+    if mixed_strategy:
+        cfg.asr.mixed_strategy = mixed_strategy
     summary = run_eval(cfg, manifest, out, models)
     typer.echo(summary)
 

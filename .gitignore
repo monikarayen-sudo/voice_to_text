@@ -19,6 +19,7 @@ reports/
 results/
 models/
 eval/audio/
+eval/.cache/
 tests/fixtures/
 *.sqlite3
 

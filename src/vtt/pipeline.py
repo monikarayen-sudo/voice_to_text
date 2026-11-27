@@ -90,7 +90,7 @@ def transcribe_file(
             lid = _manual_lid(language_override, cfg)
         else:
             lid = detect_language(waveform, engine, cfg)
-        rt = route(lid.code, lid.mixed, cfg)
+        rt = route(lid.code, lid.mixed, cfg, lid.detected)
         db.update_file(
             rec.id, language=lid.code, language_confidence=lid.confidence,
             mixed_language=lid.mixed, model=rt.model_id, compute_type=cfg.asr.compute_type,
@@ -211,8 +211,14 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, langua
     sr = 16000
     # Script-aware decoder fallback threshold: Indic/Arabic/CJK text has a naturally
     # higher compression ratio, and the default 2.4 makes faster-whisper re-decode many
-    # times at rising temperature (slow + hallucination-prone).
-    crt = compression_threshold(cfg, language)
+    # times at rising temperature (slow + hallucination-prone). Mixed audio can contain
+    # Indic script even when the primary detected language is English.
+    crt_lang = language
+    if rt.logical == "en+ta":
+        crt_lang = "ta"
+    elif rt.logical == "en_hi":
+        crt_lang = "hi"
+    crt = compression_threshold(cfg, crt_lang)
     for i, unit in enumerate(units):
         if cancel and cancel.is_set():
             raise PipelineError("asr", "cancelled", "cancelled by user")
@@ -222,7 +228,7 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, langua
         word_ts = rt.timestamp_mode == "word"
         try:
             result = engine.transcribe(
-                chunk, logical=rt.logical, language=rt.language_hint,
+                chunk, logical=rt.model_key, language=rt.language_hint,
                 word_timestamps=word_ts, compression_ratio_threshold=crt,
             )
         except AsrError:

@@ -15,6 +15,8 @@ from ..storage import new_id
 from .manifest import load_manifest
 from .metrics import char_error_rate, word_error_rate
 
+# PRD targets. Extended languages and the mixed cases are reported honestly with no
+# promised target (see PLAN.md), so they intentionally have no entry here.
 DEFAULT_TARGETS = {"en": 0.10, "hi": 0.15, "ta": 0.15}
 
 
@@ -46,7 +48,9 @@ def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None
                 "id": item.id,
                 "language": item.language,
                 "detected": transcript.language.code,
-                "lid_correct": int(transcript.language.code == item.language),
+                "lid_correct": _lid_ok(transcript.language.code, item.language),
+                "mixed_detected": int(transcript.language.mixed),
+                "detected_langs": "+".join(transcript.language.detected),
                 "wer": wer,
                 "cer": cer,
                 "rtf": transcript.processing.rtf,
@@ -57,7 +61,8 @@ def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None
             })
         except PipelineError as exc:
             rows.append({"id": item.id, "language": item.language, "detected": "error",
-                         "lid_correct": 0, "wer": None, "cer": None, "rtf": None,
+                         "lid_correct": 0, "mixed_detected": 0, "detected_langs": "",
+                         "wer": None, "cer": None, "rtf": None,
                          "processing_s": None, "cost_usd": None, "condition": item.condition,
                          "hypothesis": f"ERROR: {exc}"})
 
@@ -71,6 +76,18 @@ def _apply_model_overrides(cfg: Config, models: str) -> None:
         if ":" in part:
             logical, model_id = part.split(":", 1)
             cfg.asr.models[logical.strip()] = model_id.strip()
+
+
+def _lid_ok(detected: str, expected: str) -> int:
+    """Correct if the detected language matches, or is a member of a mixed pair.
+
+    Mixed items are labelled `en+ta` / `en+hi`; either constituent language is a
+    valid primary detection (the mixed flag is recorded separately).
+    """
+    parts = [p for p in expected.replace("+", "_").split("_") if p]
+    if len(parts) > 1:
+        return int(detected in parts)
+    return int(detected == expected)
 
 
 def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: list[dict]) -> None:
@@ -105,6 +122,21 @@ def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: 
             writer.writerow([lang, a["n"], _f(wer), _f(cer), f"{a['lid']}/{a['n']}", _f(rtf),
                              target if target else "", "yes" if ok else ("n/a" if target is None else "no")])
 
+    _write_confusion(out_dir, rows)
+
+
+def _write_confusion(out_dir: Path, rows: list[dict]) -> None:
+    """LID confusion matrix: expected language (rows) x detected language (columns)."""
+    counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    for row in rows:
+        counts[row["language"]][row["detected"]] += 1
+    columns = sorted({det for per in counts.values() for det in per})
+    with (out_dir / "confusion.csv").open("w", newline="", encoding="utf-8-sig") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["expected"] + columns)
+        for expected in sorted(counts):
+            writer.writerow([expected] + [counts[expected].get(col, 0) for col in columns])
+
 
 def _summary_text(out_dir: Path, rows: list[dict]) -> str:
     lines = [f"eval: {len(rows)} items", f"outputs: {out_dir}"]
@@ -117,8 +149,11 @@ def _summary_text(out_dir: Path, rows: list[dict]) -> str:
         avg = sum(wers) / len(wers) if wers else None
         target = DEFAULT_TARGETS.get(lang)
         flag = ""
-        if avg is not None and target is not None:
-            flag = "PASS" if avg <= target else "ABOVE TARGET"
+        if avg is not None:
+            if target is not None:
+                flag = "PASS" if avg <= target else "ABOVE TARGET"
+            else:
+                flag = "reported"
         lines.append(f"  {lang}: n={len(items)}, WER={_f(avg)}, LID={lid}/{len(items)} {flag}")
     return "\n".join(lines)
 

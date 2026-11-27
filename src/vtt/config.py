@@ -59,6 +59,10 @@ class AsrConfig(BaseModel):
     compression_ratio_threshold: float = 2.4
     models: dict[str, str] = Field(default_factory=dict)
     timestamp_mode: dict[str, str] = Field(default_factory=dict)
+    # How mixed en+ta / en+hi audio is decoded:
+    #   base_per_chunk - base Whisper with per-unit language auto-detection (default)
+    #   indic_model    - force the Tamil/Hindi fine-tune (Tamil script for English words)
+    mixed_strategy: str = "base_per_chunk"
 
 
 class LanguagesConfig(BaseModel):

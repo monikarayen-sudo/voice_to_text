@@ -30,9 +30,23 @@ _LATIN_LANGS = {"en", "es", "fr", "de", "pt", "it"}
 
 
 def compression_threshold(cfg: Config, language: str | None) -> float:
+    """Bar for the confidence *flag* (cheap, advisory)."""
     if language and language not in _LATIN_LANGS:
         return max(cfg.confidence.high_compression_ratio, cfg.confidence.nonlatin_compression_ratio)
     return cfg.confidence.high_compression_ratio
+
+
+def decoder_compression_threshold(cfg: Config, language: str | None) -> float:
+    """Bar for the decoder's temperature fallback (expensive: each retry re-decodes).
+
+    Deliberately higher than the flag threshold. Tamil call audio sits around 3.1-3.5
+    with perfectly good text; at 3.0 every such window was re-decoded at six
+    temperatures, turning a 27 s window into 117 s of compute. Gross repetition loops
+    still exceed this bar.
+    """
+    if language and language not in _LATIN_LANGS:
+        return max(cfg.asr.compression_ratio_threshold, cfg.asr.nonlatin_compression_ratio)
+    return cfg.asr.compression_ratio_threshold
 
 
 def score_segment(seg: Segment, cfg: Config) -> float:

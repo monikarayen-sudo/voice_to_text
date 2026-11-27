@@ -63,12 +63,24 @@ class AsrConfig(BaseModel):
     condition_on_previous_text: bool = False
     no_speech_threshold: float = 0.6
     compression_ratio_threshold: float = 2.4
+    # Decoder fallback bar for non-Latin scripts. Higher than the confidence flag bar
+    # (confidence.nonlatin_compression_ratio) because each retry re-decodes the window.
+    nonlatin_compression_ratio: float = 4.0
     models: dict[str, str] = Field(default_factory=dict)
     timestamp_mode: dict[str, str] = Field(default_factory=dict)
     # Logical model used for language identification and as the first pass on
     # code-mixed audio. "en" is large-v3-turbo: multilingual, and ~3x cheaper than
     # large-v3, so LID no longer costs a full large-v3 encode per window.
-    lid_model: str = "en"
+    # Logical model used for language identification and for ambiguous code-mixed units.
+    # `tiny` is ~100x cheaper than turbo (LID cost was ~1.1x realtime with large models)
+    # and scored 20/20 on the call-centre set.
+    lid_model: str = "tiny"
+    # Stronger model used only to tell Tamil from Hindi on pooled Indic audio (one call
+    # per mixed file). Turbo, not large-v3, keeps that call cheap.
+    lid_strong_model: str = "en"
+    # Collapse spoken digit runs (Tamil/Hindi number words) into numerals so an agent can
+    # paste an order ID or phone number. Prose numbers are left alone.
+    normalize_spoken_digits: bool = True
     # How mixed en+ta / en+hi audio is decoded:
     #   per_unit_route - fast multilingual pass per VAD unit, Indic units re-decoded
     #                    with the Tamil/Hindi fine-tune (default)
@@ -98,7 +110,7 @@ class LidConfig(BaseModel):
     strategy: str = "whisper-aggregate"
     fallback: str = "glotlid"
     min_confidence: float = 0.60
-    mixed_threshold: float = 0.30
+    mixed_threshold: float = 0.20
 
 
 class DiarizationConfig(BaseModel):

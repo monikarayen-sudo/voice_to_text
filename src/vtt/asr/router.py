@@ -6,7 +6,7 @@ separate opt-in backstop (see asr.sarvam_cloud / asr.openai_cloud).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..config import Config
 
@@ -24,6 +24,9 @@ class Route:
     model_id: str
     timestamp_mode: str   # word | vad_region
     language_hint: str | None
+    # Languages present in the call, used to keep per-region labels plausible
+    # (a 3 s region easily looks like the wrong language on its own).
+    candidates: list[str] = field(default_factory=list)
 
 
 def route(language: str, mixed: bool, cfg: Config,
@@ -88,4 +91,5 @@ def route(language: str, mixed: bool, cfg: Config,
         model_id=cfg.resolve_model(model_key),
         timestamp_mode=timestamp_mode,
         language_hint=hint,
+        candidates=[c for c in (detected or []) if c],
     )

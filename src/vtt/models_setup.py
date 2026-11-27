@@ -26,7 +26,7 @@ FALLBACK_IDS: dict[str, str] = {
     "hi": "vasista22/whisper-hindi-medium",
 }
 
-LOGICALS = ["en", "ta", "ta_fallback", "hi", "hi_fallback", "base", "en_hi"]
+LOGICALS = ["en", "ta", "ta_fallback", "hi", "hi_fallback", "base", "en_hi", "tiny"]
 
 
 def is_pretrained(model_id: str) -> bool:

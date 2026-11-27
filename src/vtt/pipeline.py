@@ -16,7 +16,7 @@ from .asr import AsrEngine, AsrError, route
 from .asr.base import AsrSegment
 from .audio import DecodeError, decode_to_wav, load_waveform, normalize_gain
 from .chunking import Unit, build_units
-from .confidence import annotate_segment, compression_threshold
+from .confidence import annotate_segment, decoder_compression_threshold
 from .config import Config
 from .db import Database
 from .ingest import IngestError, validate
@@ -32,12 +32,16 @@ from .models import (
     ProcessingInfo,
     Transcript,
 )
+from .numerals import normalize_spoken_digits
 from .quality import build_quality
 from .report import build_transcript, write_outputs
 from .storage import new_report_id, now_iso, safe_stem
 from .vad import speech_ratio, speech_regions
 
 ProgressFn = Callable[[float], None]
+
+# Languages that a mixed call can be split into.
+_MIXED_LANGS = {"en", "ta", "hi"}
 
 
 @dataclass
@@ -94,6 +98,14 @@ def transcribe_file(
             lid = _manual_lid(language_override, cfg)
         else:
             lid = detect_language(waveform, engine, cfg)
+            # File-level LID answers "what language is this call?", which is wrong for a
+            # call that alternates: a 30 s window containing both speakers always picks
+            # one. Mixedness is decided per speech region instead (English vs Indic is
+            # easy on a short region), and the Indic language from the pooled Indic audio.
+            mixed = _detect_mixed(engine, waveform, regions, lid, cfg)
+            if mixed:
+                lid.mixed = True
+                lid.detected = mixed
         rt = route(lid.code, lid.mixed, cfg, lid.detected)
         db.update_file(
             rec.id, language=lid.code, language_confidence=lid.confidence,
@@ -114,6 +126,16 @@ def transcribe_file(
 
         # --- confidence ---
         segments = merge_units(unit_results)
+        # Tamil/Hindi models write digit sequences as number words; an agent needs the ID
+        # as digits, so collapse spoken digit runs and say so in the report.
+        digit_runs = 0
+        if cfg.asr.normalize_spoken_digits:
+            # Mixed calls can read IDs in the Indic language even when the file's primary
+            # language is English, so use the Indic language for the digit vocabulary.
+            digit_lang = next((c for c in rt.candidates if c in INDIC_REFINE), lid.code)
+            for seg in segments:
+                seg.text, n = normalize_spoken_digits(seg.text, digit_lang)
+                digit_runs += n
         # Mixed audio contains Indic script, so score compression ratios against that
         # script's threshold even when the primary detected language is English.
         conf_lang = lid.code
@@ -141,6 +163,10 @@ def transcribe_file(
             model_fallback=model_fallback, unsupported=unsupported,
             backstop_eligible=cfg.is_backstop_eligible(lid.code),
         )
+        if digit_runs:
+            quality.notes.append(
+                f"{digit_runs} spoken digit sequence(s) converted to numerals for lookup."
+            )
         if not cfg.diarization.enabled:
             note = "Speaker labels unavailable (diarization disabled)."
             if note not in quality.notes:
@@ -219,6 +245,73 @@ def transcribe_file(
         raise PipelineError("pipeline", "internal_error", str(exc)) from exc
 
 
+def _detect_mixed(engine, waveform, regions, lid, cfg, sr=16000):
+    """Return ['en', 'ta'|'hi'] when the call really uses two languages, else None.
+
+    Region-level labels are reliable for English vs Indic even when they are poor at
+    Tamil vs Hindi; the Indic language itself is then decided on the pooled Indic audio,
+    which is long enough for the classifier to be trustworthy.
+    """
+    if not regions:
+        return None
+    total = sum(r.duration_s for r in regions) or 1.0
+    en_s = 0.0
+    indic_s = 0.0
+    indic_chunks = []
+    for region in regions:
+        chunk = waveform[int(region.start_s * sr): int(region.end_s * sr)]
+        if chunk.size == 0:
+            continue
+        label = _unit_language(engine, chunk, cfg, _MIXED_LANGS)
+        if label == "en":
+            en_s += region.duration_s
+        elif label in INDIC_REFINE:
+            indic_s += region.duration_s
+            indic_chunks.append(chunk)
+    if en_s / total < cfg.lid.mixed_threshold or indic_s / total < cfg.lid.mixed_threshold:
+        return None
+
+    indic = _pooled_indic_language(engine, indic_chunks, lid, cfg)
+    if indic is None:
+        return None
+    return ["en", indic]
+
+
+def _pooled_indic_language(engine, chunks, lid, cfg, sr=16000):
+    """Which Indic language the Indic-labelled regions are in (ta or hi).
+
+    `tiny` is fine for "is this English or Indic" but confuses Tamil with Hindi. This is
+    one call on the pooled Indic speech, so a strong model is affordable here and is
+    decisive (0.96-0.97 on the call-centre set).
+    """
+    pooled = _concat(chunks, max_s=30.0, sr=sr)
+    if pooled is None:
+        return None
+    for logical in (cfg.asr.lid_strong_model, "base", cfg.asr.lid_model):
+        if logical not in cfg.asr.models and logical not in {"base"}:
+            continue
+        try:
+            _code, _prob, probs = engine.detect_language_full(pooled, logical=logical)
+        except Exception:  # noqa: BLE001
+            continue
+        candidates = {k: float(v) for k, v in dict(probs or {}).items() if k in INDIC_REFINE}
+        if candidates:
+            best = max(candidates, key=candidates.get)
+            if candidates[best] >= 0.40:
+                return best
+    # fall back to the file-level answer if it is already Indic
+    return lid.code if lid.code in INDIC_REFINE else None
+
+
+def _concat(chunks, max_s: float = 30.0, sr: int = 16000):
+    import numpy as np
+
+    if not chunks:
+        return None
+    joined = np.concatenate([c for c in chunks])[: int(max_s * sr)]
+    return joined if joined.size else None
+
+
 def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, language):
     unit_results: list[tuple[Unit, list[AsrSegment]]] = []
     model_fallback = False
@@ -234,11 +327,22 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, langua
         crt_lang = "ta"
     elif rt.logical == "en_hi":
         crt_lang = "hi"
-    crt = compression_threshold(cfg, crt_lang)
+    crt = decoder_compression_threshold(cfg, crt_lang)
     per_unit = rt.logical in {"en+ta", "en_hi"} and cfg.asr.mixed_strategy not in {
         "indic_model", "base_per_chunk"
     }
-    refine = per_unit and cfg.asr.mixed_strategy != "turbo_per_unit"
+    if per_unit:
+        # Label each VAD region with its language (cheap LID), then merge neighbouring
+        # regions of the same language. Whisper pads every call to a 30 s window, so
+        # decoding one 3 s turn at a time wastes ~90% of the encoder work; grouping
+        # brings a two-speaker call down to a handful of full-window decodes.
+        candidates = set(rt.candidates) | {"en"}
+        # A region that is not clearly English in a mixed call is the caller speaking the
+        # Indic language: forcing it is what keeps the script right. Left to automatic
+        # detection, the fast model sometimes answers "Hindi" for Tamil audio and emits
+        # Devanagari.
+        indic_default = next((c for c in candidates if c in INDIC_REFINE), None)
+        units = _group_mixed_units(engine, waveform, units, cfg, sr, candidates, indic_default)
     for i, unit in enumerate(units):
         if cancel and cancel.is_set():
             raise PipelineError("asr", "cancelled", "cancelled by user")
@@ -247,7 +351,7 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, langua
             continue
         word_ts = (not per_unit) and rt.timestamp_mode == "word"
         if per_unit:
-            result = _mixed_unit_transcribe(cfg, engine, chunk, crt, refine)
+            result = _decode_labeled_unit(cfg, engine, chunk, unit.language, crt)
         else:
             try:
                 result = engine.transcribe(
@@ -267,35 +371,95 @@ def _run_asr(cfg, engine, waveform, units, rt, db, rec, cancel, progress, langua
     return unit_results, model_fallback, models_used or [rt.model_id]
 
 
-def _mixed_unit_transcribe(cfg, engine, chunk, crt, refine=True):
-    """Decode one code-mixed VAD unit, choosing the model from the unit itself.
+def _group_mixed_units(engine, waveform, units, cfg, sr=16000, candidates=None,
+                       default_language=None):
+    """Label VAD regions by language and merge neighbours that share one.
 
-    A separate language-ID pass would cost a whole extra 30 s encoder window per unit,
-    so the first pass *is* the language ID: the fast multilingual model decodes the unit
-    with automatic language detection and reports the language it picked. If that is
-    Tamil or Hindi, the unit is re-decoded with the matching fine-tune, which is much
-    better than the base model on Indic speech. English/other units keep the fast decode.
+    The label comes from the cheap LID model (a few milliseconds of compute per region),
+    not from a full decode, so a call costs a couple of decodes instead of one per turn.
+    Regions with no confident language take `default_language` (the call's Indic language)
+    rather than being dumped into the general-purpose model, whose automatic detection
+    can pick the wrong Indic language and emit the wrong script.
     """
+    candidates = set(candidates or _MIXED_LANGS)
+    labels: list[str | None] = []
+    for unit in units:
+        chunk = waveform[int(unit.start_s * sr): int(unit.end_s * sr)]
+        if not chunk.size:
+            labels.append(None)
+            continue
+        label = _unit_language(engine, chunk, cfg, candidates)
+        labels.append(label or default_language)
+
+    grouped: list[Unit] = []
+    for unit, label in zip(units, labels, strict=True):
+        if grouped:
+            prev = grouped[-1]
+            same = prev.language == label
+            fits = unit.end_s - prev.start_s <= cfg.chunking.max_seconds
+            if same and fits:
+                grouped[-1] = Unit(
+                    index=prev.index, start_s=prev.start_s, end_s=unit.end_s,
+                    regions=prev.regions + unit.regions, language=prev.language,
+                )
+                continue
+        grouped.append(Unit(
+            index=len(grouped), start_s=unit.start_s, end_s=unit.end_s,
+            regions=list(unit.regions), language=label,
+        ))
+    for i, unit in enumerate(grouped):
+        unit.index = i
+    return grouped
+
+
+def _unit_language(engine, chunk, cfg, candidates=None) -> str | None:
+    """Language of one speech region, or None when it is not confidently in `candidates`.
+
+    Region audio is short, so the winner must clear a floor *and* beat the runner-up by
+    2x; otherwise the region is decoded with automatic detection instead of being forced
+    into a language (and therefore a script).
+    """
+    candidates = set(candidates or _MIXED_LANGS)
     try:
-        first = engine.transcribe(
-            chunk, logical=cfg.asr.lid_model, language=None,
+        _code, _prob, all_probs = engine.detect_language_full(chunk, logical=cfg.asr.lid_model)
+    except Exception:  # noqa: BLE001
+        return None
+    probs = {k: float(v) for k, v in dict(all_probs or {}).items() if k in candidates}
+    if not probs:
+        return None
+    ranked = sorted(probs.items(), key=lambda kv: kv[1], reverse=True)
+    best, best_p = ranked[0]
+    runner_up_p = ranked[1][1] if len(ranked) > 1 else 0.0
+    floor = max(0.25, cfg.lid.min_confidence * 0.4)
+    if best_p >= floor and best_p >= 2.0 * runner_up_p:
+        return best
+    return None
+
+
+def _decode_labeled_unit(cfg, engine, chunk, language, crt):
+    """Decode a grouped unit with the model for its language (auto-detect when unknown).
+
+    Never uses the LID model to transcribe: `tiny` identifies languages, it does not
+    produce usable transcripts. Unlabelled audio goes to the general-purpose model.
+    """
+    if language in cfg.asr.models:
+        logical, hint = language, language
+    else:
+        logical, hint = _fallback_logical(cfg), None
+    try:
+        return engine.transcribe(
+            chunk, logical=logical, language=hint,
             word_timestamps=False, compression_ratio_threshold=crt,
         )
     except AsrError:
         return _fallback_result(cfg, engine, chunk, crt)
 
-    detected = (first.language or "").lower()
-    if not refine or detected not in INDIC_REFINE or detected not in cfg.asr.models:
-        return first
-    try:
-        refined = engine.transcribe(
-            chunk, logical=detected, language=detected,
-            word_timestamps=False, compression_ratio_threshold=crt,
-        )
-    except AsrError:
-        return first
-    # Keep the fast decode if the fine-tune produced nothing at all.
-    return refined if refined.segments else first
+
+def _fallback_logical(cfg) -> str:
+    for logical in ("en", "base"):
+        if logical in cfg.asr.models:
+            return logical
+    return "base"
 
 
 def _fallback_result(cfg, engine, chunk, crt):

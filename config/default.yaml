@@ -20,6 +20,10 @@ asr:
   condition_on_previous_text: false
   no_speech_threshold: 0.6
   compression_ratio_threshold: 2.4
+  # Decoder fallback bar for non-Latin scripts, higher than the confidence flag bar:
+  # Tamil call audio sits at ~3.1 with good text, and re-decoding it at six temperatures
+  # cost 117 s for a 27 s window.
+  nonlatin_compression_ratio: 4.0
   models:                        # logical name -> model id or local path
     en: large-v3-turbo
     ta: vasista22/whisper-tamil-medium
@@ -28,9 +32,16 @@ asr:
     hi_fallback: vasista22/whisper-hindi-small
     base: large-v3               # extended languages: es, fr, de, pt, it, ar, zh
     en_hi: large-v3              # mixed en-hi; swap to a Hinglish fine-tune once its licence is verified
-  # Language ID uses the fast multilingual model (turbo). Whisper pads every call to a
-  # 30 s window, so LID with large-v3 cost ~1.2x realtime on short files by itself.
-  lid_model: en
+    tiny: tiny                   # language ID only (~75 MB, ~100x cheaper than turbo)
+  # Language ID uses the tiny multilingual model: ~100x cheaper than turbo, and Whisper
+  # pads every call to a 30 s window, so LID with a large model cost ~1.1x realtime by
+  # itself. `vtt models download tiny` fetches it.
+  lid_model: tiny
+  # Tamil vs Hindi on pooled Indic audio: tiny confuses them, turbo is decisive.
+  lid_strong_model: en
+  # Collapse spoken digit sequences (Tamil/Hindi number words) into numerals so an agent
+  # can paste an order ID or phone number. Prose numbers are not touched.
+  normalize_spoken_digits: true
   timestamp_mode:                # word timestamps only for base Whisper models
     en: word
     ta: vad_region
@@ -68,7 +79,7 @@ lid:
   strategy: whisper-aggregate
   fallback: glotlid
   min_confidence: 0.60
-  mixed_threshold: 0.30
+  mixed_threshold: 0.20            # a second language covering 20% of speech makes a call mixed
 
 diarization:
   enabled: false                 # Should feature; stretch, likely deferred

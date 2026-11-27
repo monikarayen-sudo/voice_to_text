@@ -21,6 +21,8 @@ class Unit:
     end_s: float
     overlap_prev_s: float = 0.0
     regions: list[SpeechRegion] = field(default_factory=list)
+    # Language label for code-mixed audio (None = let the model auto-detect).
+    language: str | None = None
 
     @property
     def duration_s(self) -> float:

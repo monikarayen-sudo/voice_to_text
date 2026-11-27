@@ -36,6 +36,10 @@ class LidResult:
     detected: list[str] = field(default_factory=list)
     runner_up: str | None = None
     low_confidence: bool = False
+    # Share of speech duration attributed to each language (sums to ~1). Call-centre
+    # audio often has one language dominant but a real second language present; routing
+    # needs the shares, not just the winner.
+    shares: dict[str, float] = field(default_factory=dict)
 
     @property
     def rtl(self) -> bool:
@@ -43,7 +47,10 @@ class LidResult:
 
 
 def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) -> LidResult:
-    windows = _windows(samples, sample_rate, count=5, min_s=3.0, max_s=30.0)
+    # Few, long windows: language ID on a 3-8 s snippet is unreliable (Tamil and Hindi
+    # are easily confused), and `tiny` is cheap enough that a 30 s window costs nothing.
+    # Code-switching is handled per VAD region, not here.
+    windows = _windows(samples, sample_rate, count=3, min_s=3.0, max_s=30.0)
     if not windows:
         return LidResult(code="en", name="English", confidence=0.0,
                          low_confidence=True, detected=["en"])
@@ -76,9 +83,12 @@ def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) ->
     top_lang, top_weight = ranked[0]
     share = top_weight / total
     confidence = prob_sum[top_lang] / top_weight if top_weight else 0.0
+    shares = {lang: round(w / total, 3) for lang, w in ranked}
 
-    detected = [lang for lang, w in ranked if w / total >= cfg.lid.mixed_threshold]
-    mixed = len([d for d in detected if d != top_lang]) >= 1 and share < 0.70
+    detected = [lang for lang, s in shares.items() if s >= cfg.lid.mixed_threshold]
+    # A call is mixed when a second language covers a real share of the speech, even if
+    # one language is clearly dominant (an English agent with a Hindi caller is 70/30).
+    mixed = len(detected) >= 2 and share < 0.90
     runner_up = ranked[1][0] if len(ranked) > 1 else None
 
     return LidResult(
@@ -89,24 +99,22 @@ def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) ->
         detected=detected,
         runner_up=runner_up,
         low_confidence=confidence < cfg.lid.min_confidence,
+        shares=shares,
     )
 
 
 def _windows(samples, sample_rate: int, count: int, min_s: float, max_s: float) -> list:
-    """Evenly spaced LID windows that tile the file.
+    """Evenly spaced LID windows that each cover as much audio as Whisper allows.
 
-    Long, heavily overlapping windows hide code-switching: a 26 s clip used to get a
-    single 26 s window, so Whisper reported one language for the whole file and the
-    mixed flag never fired. Tile the file with `count` shorter windows instead, so
-    windows land in different speaker turns.
+    Short windows hide code-switching *and* misclassify closely related languages, so
+    windows are up to `max_s` long and overlap when the file is longer.
     """
     total = len(samples)
     min_len = int(min_s * sample_rate)
     if total < min_len:
         return [samples] if total else []
-    n = max(1, min(count, total // min_len))
-    span = max(min_len, min(int(max_s * sample_rate), total // n))
-    if n == 1 or total <= span:
+    span = min(total, int(max_s * sample_rate))
+    if total <= span or count <= 1:
         return [samples[:span]]
-    starts = [int(i * (total - span) / (n - 1)) for i in range(n)]
+    starts = [int(i * (total - span) / (count - 1)) for i in range(count)]
     return [samples[s:s + span] for s in starts]

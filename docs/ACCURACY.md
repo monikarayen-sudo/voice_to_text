@@ -127,6 +127,15 @@ These clips are not the product benchmark: they are read news sentences, not cal
    periodicity over disjoint blocks; verified not to touch any of 85 other transcripts.
 8. **Quiet recordings lost speech.** Whisper normalises its input internally, but Silero VAD is
    energy-based: a −42 dBFS recording was reported as silence. Gain normalisation added before VAD.
+9. **TXT timestamps were a second late** whenever the fraction was ≥ .5: `_hmsms` rounded the
+   seconds and the milliseconds separately, so 1.808 rendered as `00:00:02.808`. In a Tanglish
+   call this made consecutive lines appear out of order (a line ended 16.856, the next began
+   16.176) even though the canonical JSON was correct. Now rounded once, in milliseconds.
+10. **LID escalation accepted a *less* confident strong answer.** Escalation replaced `tiny`'s
+   answer with turbo's whenever turbo returned anything, so on a 90 s Tanglish call a pure-Tamil
+   30 s window went `ta 0.66 → en 0.48` and the report header said `Language: English (en)` for a
+   call that is 84% Tamil by duration. The strong answer is now used only when it is at least as
+   confident as the cheap one; the same call now reports `Tamil (ta)`, mixed.
 
 ## Performance
 

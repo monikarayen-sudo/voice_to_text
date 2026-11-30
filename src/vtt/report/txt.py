@@ -67,5 +67,11 @@ def _hms(seconds: float) -> str:
 
 
 def _hmsms(seconds: float) -> str:
-    ms = int(round((seconds - int(seconds)) * 1000))
-    return f"{_hms(seconds)}.{ms:03d}"
+    # Round once, in milliseconds. Rounding the seconds and the fraction separately
+    # adds a whole second whenever the fraction is >= .5 (1.808 rendered as 00:00:02.808),
+    # which also made adjacent transcript lines appear out of order.
+    total_ms = int(round(seconds * 1000))
+    s, ms = divmod(total_ms, 1000)
+    h, rem = divmod(s, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"

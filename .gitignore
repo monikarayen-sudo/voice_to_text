@@ -15,6 +15,7 @@ htmlcov/
 
 # ---- Project data (never commit audio, models, reports) ----
 data/
+data2/
 reports/
 results/
 models/

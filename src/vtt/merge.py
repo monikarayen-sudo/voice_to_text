@@ -9,6 +9,33 @@ from .chunking import Unit
 from .models import Segment, Word
 
 _SENTENCE_END = re.compile(r"[.!?。！？]$")
+_PUNCT = ".,!?;:…\"'()[]{}<>-–—"
+
+
+def collapse_token_runs(text: str, min_run: int = 3) -> str:
+    """Collapse one word repeated back-to-back `min_run` or more times.
+
+    Whisper loops often show up as a single token repeated ("பண்ணி பண்ணி பண்ணி பண்ணி",
+    "thank you thank you thank you"), which the periodic rules below cannot see because
+    they need a multi-token period. Two repetitions are left alone: "very very good" is
+    legitimate speech, three or more is a decode loop.
+    """
+    words = text.split()
+    out: list[str] = []
+    i = 0
+    while i < len(words):
+        key = words[i].strip(_PUNCT).casefold()
+        j = i + 1
+        # Never collapse digits: "6 0 0 0 4" is a PIN read digit by digit, not a loop.
+        if key and not key.isdigit():
+            while j < len(words) and words[j].strip(_PUNCT).casefold() == key:
+                j += 1
+        if j - i >= min_run:
+            out.append(words[i])
+        else:
+            out.extend(words[i:j])
+        i = j
+    return " ".join(out)
 
 
 def collapse_repeats(text: str, min_tokens: int = 3, similarity: float = 0.85) -> str:
@@ -24,6 +51,7 @@ def collapse_repeats(text: str, min_tokens: int = 3, similarity: float = 0.85) -
     wrong — for a small shift the two overlap almost entirely, which truncated ordinary
     transcripts (Hindi WER went from 11% to 82%).
     """
+    text = collapse_token_runs(text)
     tokens = text.split()
     n = len(tokens)
     if n < 2 * min_tokens:

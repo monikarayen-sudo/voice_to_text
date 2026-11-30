@@ -17,7 +17,10 @@ class EscalationEngine:
     def detect_language_full(self, chunk, logical="tiny"):
         self.calls.append(logical)
         best, prob = self.tiny if logical == "tiny" else self.strong
-        probs = {best: prob, "en" if best != "en" else "ta": 1.0 - prob}
+        # Keep the intended winner on top even when its probability is low, so the test
+        # exercises escalation rather than `_window_language`'s argmax.
+        probs = {lang: min(0.05, prob / 2) for lang in ("en", "ta", "hi")}
+        probs[best] = prob
         return best, prob, probs
 
 
@@ -39,6 +42,14 @@ def test_confident_strong_answer_replaces_a_weak_cheap_one():
     engine = EscalationEngine(tiny=("ta", 0.30), strong=("en", 0.91))
     result = detect(_audio(), engine, cfg)
     assert result.code == "en"
+
+
+def test_strong_answer_below_the_escalation_bar_is_not_trusted():
+    """en 0.51 is no better evidence than ta 0.36: the window stays ambiguous."""
+    cfg = load_config()
+    engine = EscalationEngine(tiny=("ta", 0.36), strong=("en", 0.51))
+    result = detect(_audio(), engine, cfg)
+    assert result.code == "ta"
 
 
 def test_confident_cheap_answer_is_never_escalated():

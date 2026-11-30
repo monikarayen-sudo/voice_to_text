@@ -68,11 +68,16 @@ def detect(samples, engine: AsrEngine, cfg: Config, sample_rate: int = 16000) ->
             strong_best, strong_prob, strong_filtered = _window_language(
                 w, engine, cfg, strong_model
             )
-            # Only accept the strong answer when it is actually more confident than the
-            # cheap one. A 30 s mostly-Tamil window scored ta 0.66 with `tiny` and
+            # Only accept the strong answer when it clears the ambiguity bar *and* beats
+            # the cheap one. A 30 s mostly-Tamil window scored ta 0.66 with `tiny` and
             # en 0.48 with turbo; taking any non-empty answer flipped it to English and
-            # made a Tanglish call report English as its primary language.
-            if strong_filtered and strong_prob >= best_prob:
+            # made a Tanglish call report English as its primary language. A weak strong
+            # answer (0.51) is no better evidence than a weak cheap one (0.36).
+            if (
+                strong_filtered
+                and strong_prob >= best_prob
+                and strong_prob >= cfg.lid.escalate_below
+            ):
                 best, best_prob = strong_best, strong_prob
         dur = len(w) / float(sample_rate)
         weight[best] += dur

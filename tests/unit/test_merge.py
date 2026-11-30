@@ -50,7 +50,19 @@ def test_collapse_repeats_keeps_similar_but_different_sentences():
     assert collapse_repeats(text) == text
 
 
-def test_collapse_repeats_does_not_touch_short_repeats():
-    text = "yes yes yes"
+def test_collapse_repeats_does_not_touch_two_word_repeats():
+    # "very very good" is legitimate speech; two copies are not a loop.
+    text = "yes yes of course"
     assert collapse_repeats(text) == text
+
+
+def test_collapse_repeats_collapses_a_single_token_loop():
+    # Whisper loops show up as one token repeated; the periodic rules need >= 3 tokens.
+    assert collapse_repeats("தேங்க்யூ தேங்க்யூ தேங்க்யூ") == "தேங்க்யூ"
+    assert collapse_repeats("பண்ணி பண்ணி பண்ணி பண்ணி அல்லது சொல்லுங்க") == "பண்ணி அல்லது சொல்லுங்க"
+
+
+def test_collapse_repeats_never_collapses_digit_runs():
+    # A PIN read digit by digit must survive verbatim.
+    assert collapse_repeats("pin code 6 0 0 0 4") == "pin code 6 0 0 0 4"
 

@@ -72,34 +72,37 @@ def build_units(
     28 s unit forces a single language choice for both, which is exactly how the
     mixed path used to lose half the transcript.
 
-    `merge_seconds` caps how much *merged* speech a unit may contain while a single
-    continuous region is still allowed up to `max_seconds`. That distinction matters:
-    Indic fine-tunes silently drop content when a unit glues several turns together,
-    but they are fine with one long utterance — splitting a genuine sentence costs
-    accuracy (and re-triggers repetition loops).
+    `merge_seconds` caps how much *merged* speech a unit may contain, and it also caps a
+    single long region. This used to let one continuous region keep its natural length, on
+    the theory that splitting a genuine sentence costs accuracy. Measured on real calls, the
+    opposite is true for long regions: a 51 s region decoded in one pass *summarised away*
+    the agent's return instructions ("open the website, click, select the reason, print the
+    label, pack it, they pick it up"), while the same audio in 10 s pieces produced all of
+    them. The same failure truncated a 24 s Hindi unit earlier. Short regions are untouched.
     """
     if not regions:
         return []
 
+    split_at = min(max_seconds, merge_seconds) if merge_seconds else max_seconds
     units: list[Unit] = []
     if per_region:
         # Code-mixed audio keeps one unit per VAD region: merging an English turn and a
         # Tamil turn into one unit forces a single language choice for both.
         for region in regions:
             for start, end in _split_long_span(
-                region.start_s, region.end_s, max_seconds, overlap_seconds
+                region.start_s, region.end_s, split_at, overlap_seconds
             ):
                 units.append(Unit(index=len(units), start_s=start, end_s=end, regions=[region]))
         return _stamp_overlap(units, overlap_seconds)
 
     if mode == "vad_region":
         # Whisper pads every unit to a 30 s window, so very short units waste encoder time.
-        # Merge nearby turns, but never glue together more than `merge_seconds` of speech;
-        # a single region keeps its natural length.
+        # Merge nearby turns, but never glue together more than `merge_seconds` of speech,
+        # and never hand the fine-tune a single region longer than that either.
         merge_total = merge_seconds if merge_seconds else max_seconds - 1.0
         for region in _merge_regions(regions, gap_s=1.5, max_total=merge_total):
             for start, end in _split_long_span(
-                region.start_s, region.end_s, max_seconds, overlap_seconds
+                region.start_s, region.end_s, min(split_at, merge_total), overlap_seconds
             ):
                 units.append(Unit(index=len(units), start_s=start, end_s=end, regions=[region]))
         return _stamp_overlap(units, overlap_seconds)

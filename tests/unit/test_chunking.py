@@ -43,22 +43,23 @@ def test_per_region_keeps_code_mixed_turns_separate():
     assert (split[1].start_s, split[1].end_s) == (7.4, 17.9)
 
 
-def test_merge_cap_limits_glued_turns_and_long_regions():
+def test_merge_cap_limits_glued_turns_but_not_a_single_monolingual_region():
     # three short turns 1 s apart: glueing them exceeds the merge cap, so they split
     regions = [SpeechRegion(i, i * 5.0, i * 5.0 + 4.0) for i in range(3)]
     glued = build_units(regions, "vad_region", max_seconds=28.0)
     capped = build_units(regions, "vad_region", max_seconds=28.0, merge_seconds=10.0)
     assert len(capped) > len(glued) or max(u.duration_s for u in capped) <= 10.0
-    # A single long region is capped too. Evidence (Tanglish call, 30 Nov): a 51 s region
-    # decoded whole dropped the agent's instructions; the same audio in 10 s pieces kept
-    # them. A 24 s Hindi unit truncated earlier for the same reason.
+    # A single monolingual region keeps max_seconds: capping it at 10 s cost read-speech
+    # Hindi 11 points of WER (22.4% vs 11.0%), because ordinary long sentences were cut.
     single = build_units([SpeechRegion(0, 0.0, 21.0)], "vad_region",
                          max_seconds=28.0, merge_seconds=10.0)
-    assert len(single) == 3
-    assert all(u.duration_s <= 10.0 + 1e-6 for u in single)
+    assert len(single) == 1
+    assert single[0].duration_s == 21.0
 
 
 def test_per_region_caps_a_long_region_at_the_merge_cap():
+    # Evidence (Tanglish call, 30 Nov): a 51 s mixed region decoded whole dropped the
+    # agent's instructions; the same audio in 10 s pieces kept them.
     units = build_units([SpeechRegion(0, 0.0, 51.0)], "vad_region",
                         max_seconds=28.0, per_region=True, merge_seconds=10.0)
     assert len(units) >= 5

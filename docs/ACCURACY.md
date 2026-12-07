@@ -136,6 +136,14 @@ These clips are not the product benchmark: they are read news sentences, not cal
    30 s window went `ta 0.66 → en 0.48` and the report header said `Language: English (en)` for a
    call that is 84% Tamil by duration. The strong answer is now used only when it is at least as
    confident as the cheap one; the same call now reports `Tamil (ta)`, mixed.
+11. **Long mixed regions were summarised, not transcribed.** On a 68 s Tanglish call the agent's
+   return instructions lived inside one 51 s region. Decoded in one pass, the Tamil fine-tune
+   dropped the middle ("open the website, click, select the reason, print the label, pack it,
+   they pick it up") and kept only the caller's question and the closing thanks. The same audio
+   in 10 s pieces produced all of it, so code-mixed regions are now capped at 10 s like merged
+   turns. Monolingual regions deliberately keep 28 s: applying the 10 s cap there cost
+   read-speech Hindi 11 points of WER (11.0% -> 22.4%), caught by the FLEURS regression before
+   it shipped.
 
 ## Performance
 

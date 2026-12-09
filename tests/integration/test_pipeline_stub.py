@@ -105,3 +105,96 @@ def test_pipeline_reports_low_confidence_flag(cfg, tmp_path):
     assert any("low_confidence" in s.flags for s in transcript.segments)
     assert transcript.quality.low_confidence_segments >= 1
     db.close()
+
+
+def test_pipeline_adopts_cloud_backstop_when_opted_in(cfg, tmp_path, monkeypatch):
+    from vtt.cloud import CloudOutcome
+    from vtt.models import Segment
+
+    cfg.cloud.enabled = True
+    wav = tmp_path / "clip.wav"
+    _write_wav(wav)
+
+    seen: dict = {}
+
+    def fake_backstop(cfg_, waveform, units, language, duration_s):
+        seen.update(language=language, units=len(units), duration=duration_s)
+        return CloudOutcome(
+            used=True,
+            segments=[Segment(idx=1, start_s=0.0, end_s=3.0, text="cloud text",
+                              flags=["cloud_transcript", "cloud_unscored"])],
+            model="sarvam:saaras:v4",
+            provider="sarvam-saaras",
+            cost_usd=0.0003,
+            minutes=0.05,
+            price_per_minute_usd=0.006,
+            units_sent=len(units),
+            note="Cloud backstop supplied the transcript.",
+        )
+
+    monkeypatch.setattr("vtt.pipeline.try_cloud_backstop", fake_backstop)
+
+    db = Database(cfg.data_dir / "app.sqlite3")
+    db.create_job(JobRecord(id="job3", source="test", input_count=1))
+    rec = FileRecord(id="f3", job_id="job3", original_name="clip.wav",
+                     stored_path=str(wav), status=FileStatus.queued)
+    db.create_file(rec)
+
+    transcript = transcribe_file(
+        cfg, db, rec, engine=StubEngine("ta"), allow_cloud=True, language_override="ta"
+    )
+    assert seen["language"] == "ta"
+    assert seen["units"] >= 1
+    assert transcript.segments[0].text == "cloud text"
+    assert transcript.processing.cloud_backstop_used is True
+    assert transcript.processing.cost_usd == 0.0003
+    assert "sarvam:saaras:v4" in transcript.processing.cost_basis
+    assert transcript.processing.models_used == ["sarvam:saaras:v4"]
+    assert transcript.quality.confidence is None
+    assert any("Cloud backstop supplied" in n for n in transcript.quality.notes)
+    db.close()
+
+
+def test_pipeline_keeps_local_when_cloud_has_no_key(cfg, tmp_path, monkeypatch):
+    cfg.cloud.enabled = True
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    wav = tmp_path / "clip.wav"
+    _write_wav(wav)
+
+    db = Database(cfg.data_dir / "app.sqlite3")
+    db.create_job(JobRecord(id="job5", source="test", input_count=1))
+    rec = FileRecord(id="f5", job_id="job5", original_name="clip.wav",
+                     stored_path=str(wav), status=FileStatus.queued)
+    db.create_file(rec)
+
+    transcript = transcribe_file(
+        cfg, db, rec, engine=StubEngine("ta"), allow_cloud=True, language_override="ta"
+    )
+    assert transcript.processing.cloud_backstop_used is False
+    assert transcript.segments[0].text.startswith("hello world")
+    assert any("not used" in n for n in transcript.quality.notes)
+    db.close()
+
+
+def test_pipeline_ignores_cloud_when_not_opted_in(cfg, tmp_path, monkeypatch):
+    cfg.cloud.enabled = True
+    wav = tmp_path / "clip.wav"
+    _write_wav(wav)
+
+    def boom(*args, **kwargs):
+        raise AssertionError("cloud backstop must not run without --allow-cloud")
+
+    monkeypatch.setattr("vtt.pipeline.try_cloud_backstop", boom)
+
+    db = Database(cfg.data_dir / "app.sqlite3")
+    db.create_job(JobRecord(id="job4", source="test", input_count=1))
+    rec = FileRecord(id="f4", job_id="job4", original_name="clip.wav",
+                     stored_path=str(wav), status=FileStatus.queued)
+    db.create_file(rec)
+
+    transcript = transcribe_file(cfg, db, rec, engine=StubEngine("en"))
+    assert transcript.processing.cloud_backstop_used is False
+    assert transcript.segments[0].text.startswith("hello world")
+    db.close()
+

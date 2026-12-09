@@ -160,6 +160,7 @@ def eval(
         None, "--mixed-strategy", help="Mixed decoding: base_per_chunk (default) or indic_model."
     ),
     beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest, 5 = default)."),
+    allow_cloud: bool = typer.Option(False, "--allow-cloud", help="Allow the opt-in cloud backstop (eligible languages only)."),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
     """Run the accuracy harness (WER/CER/LID/RTF)."""
@@ -170,7 +171,7 @@ def eval(
         cfg.asr.beam_size = beam
     if mixed_strategy:
         cfg.asr.mixed_strategy = mixed_strategy
-    summary = run_eval(cfg, manifest, out, models)
+    summary = run_eval(cfg, manifest, out, models, allow_cloud=allow_cloud)
     typer.echo(summary)
 
 

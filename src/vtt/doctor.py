@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import platform
 import shutil
 import sys
@@ -87,10 +88,19 @@ def collect(cfg: Config) -> list[Check]:
                   f"{model_id}" + ("" if available else " (not downloaded/converted yet)"))
         )
 
-    import os
-
     checks.append(Check("HF_TOKEN", OK, "set" if os.environ.get("HF_TOKEN") else "not set (only needed for gated models)"))
+    checks.append(_cloud(cfg))
     return checks
+
+
+def _cloud(cfg: Config) -> Check:
+    """Cloud is opt-in: report whether it is armed, not whether it is off."""
+    if not cfg.cloud.enabled:
+        return Check("cloud backstop", OK, "disabled by default (opt-in per job)")
+    key = "SARVAM_API_KEY" if cfg.cloud.provider == "sarvam" else "OPENAI_API_KEY"
+    if os.environ.get(key):
+        return Check("cloud backstop", OK, f"{cfg.cloud.provider} enabled, {key} set")
+    return Check("cloud backstop", WARN, f"{cfg.cloud.provider} enabled but {key} is not set")
 
 
 def _module(name: str, import_name: str) -> Check:

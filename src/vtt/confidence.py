@@ -81,10 +81,19 @@ def annotate_segment(seg: Segment, cfg: Config, language: str | None = None) -> 
             seg.flags.append(f)
 
 
-def file_confidence(segments: list[Segment]) -> tuple[float, str]:
-    weighted = [(s.confidence or 0.0, max(0.01, s.end_s - s.start_s)) for s in segments]
+def file_confidence(segments: list[Segment]) -> tuple[float | None, str]:
+    """Duration-weighted mean of the segment scores that exist.
+
+    A provider that returns no confidence (the cloud backstop) must read as unknown, not as
+    zero: showing 0% would look like a failed transcript rather than an unscored one.
+    """
+    weighted = [
+        (s.confidence, max(0.01, s.end_s - s.start_s))
+        for s in segments
+        if s.confidence is not None
+    ]
     if not weighted:
-        return 0.0, "low"
+        return None, "unknown"
     total = sum(d for _c, d in weighted)
     score = sum(c * d for c, d in weighted) / total if total else 0.0
     band = "high" if score >= 0.85 else "medium" if score >= 0.70 else "low"

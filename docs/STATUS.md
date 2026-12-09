@@ -1,6 +1,6 @@
 # Status — handover for the 1–5 Dec break
 
-**Last updated:** 27 Nov 2026
+**Last updated:** 9 Dec 2026
 **Freeze target:** Mon 30 Nov EOD, tag `midpoint-candidate`.
 
 **Product focus:** customer-care calls in **English, Tamil, Hindi, Tanglish (en–ta) and
@@ -11,12 +11,13 @@ current test focus (their test data was removed).
 
 - Repo skeleton, typed config, SQLite schema, storage/atomic writes.
 - Ingest (validate + probe), PyAV decode, gain normalisation, Silero VAD, chunk planner.
-- LID + model router (tiny for LID, per-language models for ASR), cloud backstop stubs.
+- LID + model router (tiny for LID, per-language models for ASR), **cloud backstop wired
+  end to end** (opt-in, per speech unit, cost logged).
 - Merge/dedupe, spoken-digit normalisation, confidence flags, quality notes, canonical JSON.
 - TXT + PDF report rendering (Playwright); **PDF keeps extractable Tamil/Devanagari text**.
 - Batch runner with error isolation + resume; CLI (`doctor`, `transcribe`, `batch`, `report`,
   `models`, `eval`, `delete`, `ui`); `--beam`, `--language`, `--mixed-strategy`.
-- 71 tests green (unit + pipeline integration + PDF extraction); ruff clean.
+- 108 tests green (unit + pipeline integration + PDF extraction); ruff clean.
 - **Customer-care evaluation set**: 55 synthetic agent/customer calls, 8 kHz telephony, 11
   support scenarios, 5 language conditions, with order IDs and phone numbers scored by entity
   recall (`scripts/make_callcentre_eval.py`).
@@ -44,16 +45,18 @@ ta 22.6% — 12.7% excluding one repetition-loop clip. LID 30/30.
 ## What is not done yet
 
 - Diarization (speaker labels) — optional/stretch; not started.
-- Cloud backstop not exercised against a live provider (off by default; not required).
+- Cloud backstop is wired and unit-tested but has **never made a live provider call** (no API key on
+  the demo machine); the 15% Tamil target is still undemonstrated.
 - Gradio UI launched but not yet exercised end-to-end.
 - Real (non-synthetic) call recordings not yet tested — needs a consented sample.
 
 ## Next three tasks
 
-1. Record or obtain 2-3 consented real support calls (en/ta/hi) and re-run the manifest.
-2. Batch decoding through faster-whisper's batched pipeline to close the remaining RTF gap on
+1. Put `SARVAM_API_KEY` in the environment, set `cloud.enabled: true`, run one Tamil call with
+   `--allow-cloud`, and record the WER plus the billed cost. This is the only way to close criterion 10.
+2. Record or obtain 2-3 consented real support calls (en/ta/hi) and re-run the manifest.
+3. Batch decoding through faster-whisper's batched pipeline to close the remaining RTF gap on
    many-turn calls.
-3. Keep the 30 Nov candidate runnable: `doctor` → `transcribe` → `batch` on sample calls.
 
 ## Known issues / notes
 

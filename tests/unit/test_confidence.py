@@ -43,3 +43,8 @@ def test_file_confidence_band():
             Segment(idx=2, start_s=1, end_s=2, text="b", confidence=0.9)]
     score, band = file_confidence(segs)
     assert score == 0.9 and band == "high"
+
+
+def test_unscored_file_is_unknown_not_zero():
+    segs = [Segment(idx=1, start_s=0, end_s=1, text="cloud text")]
+    assert file_confidence(segs) == (None, "unknown")

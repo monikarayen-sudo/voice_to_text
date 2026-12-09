@@ -159,10 +159,19 @@ class CloudConfig(BaseModel):
     provider: str = "sarvam"
     model: str = "saaras:v4"
     mode: str = "codemix"
-    price_per_minute_usd: float = 0.006
+    # Sarvam Speech-to-Text (REST) is Rs 0.49 per audio minute on pay-as-you-go,
+    # billed per second (docs, Dec 2026). At ~Rs 88/USD that is $0.0056/min.
+    price_per_minute_usd: float = 0.0056
     fallback_provider: str = "openai"
     fallback_model: str = "gpt-transcribe"
-    fallback_price_per_minute_usd: float = 0.0045
+    fallback_price_per_minute_usd: float = 0.006
+    # saaras:v4 returns {text, start, end} per chunk; without this the response has no
+    # timing at all and every line would collapse to the unit start.
+    timestamp_granularity: str = "segment"
+    # Optional domain bias (brand names, product names). Sarvam accepts up to 50 terms.
+    keyterms: list[str] = Field(default_factory=list)
+    timeout_s: float = 120.0
+    retries: int = 2
 
 
 class CostConfig(BaseModel):

@@ -20,7 +20,14 @@ from .metrics import UNSPACED_LANGS, char_error_rate, entity_recall, word_error_
 DEFAULT_TARGETS = {"en": 0.10, "hi": 0.15, "ta": 0.15}
 
 
-def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None) -> str:
+def run_eval(
+    cfg: Config,
+    manifest_path: Path,
+    out_dir: Path,
+    models: str | None,
+    *,
+    allow_cloud: bool = False,
+) -> str:
     if models:
         _apply_model_overrides(cfg, models)
     items = load_manifest(manifest_path)
@@ -39,7 +46,9 @@ def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None
                          stored_path=str(item.path), status=FileStatus.queued)
         db.create_file(rec)
         try:
-            transcript = transcribe_file(cfg, db, rec, engine=engine)
+            transcript = transcribe_file(
+                cfg, db, rec, engine=engine, allow_cloud=allow_cloud
+            )
             hypothesis = " ".join(s.text for s in transcript.segments).strip()
             reference = item.reference.read_text(encoding="utf-8").strip() if item.reference and item.reference.exists() else ""
             wer = word_error_rate(reference, hypothesis, item.language) if reference else None
@@ -58,6 +67,7 @@ def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None
                 "rtf": transcript.processing.rtf,
                 "processing_s": transcript.processing.processing_s,
                 "cost_usd": transcript.processing.cost_usd,
+                "cloud_backstop": int(transcript.processing.cloud_backstop_used),
                 "condition": item.condition,
                 "hypothesis": hypothesis,
             })
@@ -65,7 +75,8 @@ def run_eval(cfg: Config, manifest_path: Path, out_dir: Path, models: str | None
             rows.append({"id": item.id, "language": item.language, "detected": "error",
                          "lid_correct": 0, "mixed_detected": 0, "detected_langs": "",
                          "wer": None, "cer": None, "entity_recall": None, "rtf": None,
-                         "processing_s": None, "cost_usd": None, "condition": item.condition,
+                         "processing_s": None, "cost_usd": None, "cloud_backstop": 0,
+                         "condition": item.condition,
                          "hypothesis": f"ERROR: {exc}"})
 
     _write_outputs(cfg, db, out_dir, job_id, rows)
@@ -100,12 +111,16 @@ def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: 
         writer.writerows(rows)
 
     agg: dict[str, dict] = defaultdict(
-        lambda: {"n": 0, "wer": [], "cer": [], "ents": [], "lid": 0, "rtf": []}
+        lambda: {"n": 0, "wer": [], "cer": [], "ents": [], "lid": 0, "rtf": [],
+                 "cost": 0.0, "cloud": 0}
     )
     for row in rows:
         lang = row["language"]
         agg[lang]["n"] += 1
         agg[lang]["lid"] += row["lid_correct"]
+        if row.get("cost_usd"):
+            agg[lang]["cost"] += row["cost_usd"]
+        agg[lang]["cloud"] += row.get("cloud_backstop", 0)
         if row["wer"] is not None:
             agg[lang]["wer"].append(row["wer"])
         if row["cer"] is not None:
@@ -119,7 +134,7 @@ def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: 
     with per_lang.open("w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.writer(fh)
         writer.writerow(["language", "n", "wer", "cer", "entity_recall", "lid_accuracy", "rtf",
-                         "target_wer", "pass", "primary_metric"])
+                         "cost_usd", "cloud_runs", "target_wer", "pass", "primary_metric"])
         for lang, a in sorted(agg.items()):
             wer = sum(a["wer"]) / len(a["wer"]) if a["wer"] else None
             cer = sum(a["cer"]) / len(a["cer"]) if a["cer"] else None
@@ -128,7 +143,8 @@ def _write_outputs(cfg: Config, db: Database, out_dir: Path, job_id: str, rows: 
             target = DEFAULT_TARGETS.get(lang)
             ok = bool(wer is not None and target is not None and wer <= target)
             writer.writerow([lang, a["n"], _f(wer), _f(cer), _f(ents), f"{a['lid']}/{a['n']}",
-                             _f(rtf), target if target else "",
+                             _f(rtf), f"{a['cost']:.4f}", a["cloud"],
+                             target if target else "",
                              "yes" if ok else ("n/a" if target is None else "no"),
                              "cer" if lang in UNSPACED_LANGS else "wer"])
 
@@ -173,6 +189,9 @@ def _summary_text(out_dir: Path, rows: list[dict]) -> str:
         lines.append(
             f"  {lang}: n={len(items)}, {metric}{extra}, LID={lid}/{len(items)} {flag}"
         )
+    total_cost = sum(r.get("cost_usd") or 0.0 for r in rows)
+    cloud_runs = sum(r.get("cloud_backstop") or 0 for r in rows)
+    lines.append(f"cost: USD {total_cost:.4f} total; cloud backstop used on {cloud_runs} file(s)")
     return "\n".join(lines)
 
 

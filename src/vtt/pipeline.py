@@ -16,6 +16,7 @@ from .asr import AsrEngine, AsrError, route
 from .asr.base import AsrSegment
 from .audio import DecodeError, decode_to_wav, load_waveform, normalize_gain
 from .chunking import Unit, build_units
+from .cloud import try_backstop as try_cloud_backstop
 from .confidence import annotate_segment, decoder_compression_threshold
 from .config import Config
 from .db import Database
@@ -153,14 +154,43 @@ def transcribe_file(
             annotate_segment(seg, cfg, language=conf_lang)
 
         cloud_used = False
-        if (
-            allow_cloud
-            and cfg.cloud.enabled
-            and cfg.is_backstop_eligible(lid.code)
-        ):
-            cloud_used = _try_cloud_backstop(cfg, rec, lid.code, db, log)
-            if cloud_used:
-                models_used = [f"cloud:{cfg.cloud.provider}:{cfg.cloud.model}"]
+        cloud_cost = 0.0
+        cloud_basis = ""
+        if allow_cloud and cfg.cloud.enabled:
+            if not cfg.is_backstop_eligible(lid.code):
+                quality_notes_cloud = None
+                log.info("cloud backstop skipped: %s is not on the eligible list", lid.code)
+            else:
+                outcome = try_cloud_backstop(
+                    cfg, waveform, units, lid.code, duration_s
+                )
+                if outcome.used:
+                    # The provider result replaces the local text; a partial blend would
+                    # put two different decoders in one report without saying so.
+                    segments = outcome.segments
+                    cloud_used = True
+                    digit_runs = 0
+                    cloud_cost = outcome.cost_usd
+                    cloud_basis = (
+                        f"cloud backstop: {outcome.model} "
+                        f"({outcome.minutes:.1f} audio min at "
+                        f"${outcome.price_per_minute_usd:.4f}/min)"
+                    )
+                    models_used = [outcome.model]
+                    quality_notes_cloud = outcome.note
+                    db.add_error(
+                        "cloud_backstop", "ok", outcome.note,
+                        job_id=rec.job_id, file_id=rec.id,
+                    )
+                else:
+                    quality_notes_cloud = f"Cloud backstop requested but not used: {outcome.note}"
+                    log.warning("%s", quality_notes_cloud)
+                    db.add_error(
+                        "cloud_backstop", "skipped", outcome.note,
+                        job_id=rec.job_id, file_id=rec.id,
+                    )
+        else:
+            quality_notes_cloud = None
 
         # --- Stage 7/8: quality + report ---
         unsupported = lid.code not in (cfg.languages.priority + cfg.languages.extended)
@@ -169,6 +199,8 @@ def transcribe_file(
             model_fallback=model_fallback, unsupported=unsupported,
             backstop_eligible=cfg.is_backstop_eligible(lid.code),
         )
+        if quality_notes_cloud:
+            quality.notes.append(quality_notes_cloud)
         if digit_runs:
             quality.notes.append(
                 f"{digit_runs} spoken digit sequence(s) converted to numerals for lookup."
@@ -180,6 +212,15 @@ def transcribe_file(
 
         processing_s = time.perf_counter() - started
         rtf = processing_s / duration_s if duration_s else None
+        hourly = (
+            cfg.cost.local_gpu_hourly_usd
+            if str(cfg.asr.device).startswith("cuda")
+            else cfg.cost.local_cpu_hourly_usd
+        )
+        local_cost = round((processing_s / 3600.0) * hourly, 6)
+        cost_parts = [f"local compute {processing_s / 60.0:.1f} min at ${hourly:.2f}/h"]
+        if cloud_basis:
+            cost_parts.append(cloud_basis)
         processing = ProcessingInfo(
             pipeline_version=PIPELINE_VERSION,
             models_used=models_used,
@@ -190,8 +231,8 @@ def transcribe_file(
             overlap_seconds=cfg.chunking.overlap_seconds,
             processing_s=round(processing_s, 1),
             rtf=round(rtf, 3) if rtf else None,
-            cost_usd=0.0,
-            cost_basis="local compute only",
+            cost_usd=round(local_cost + cloud_cost, 6),
+            cost_basis="; ".join(cost_parts),
             cloud_backstop_used=cloud_used,
         )
 
@@ -520,22 +561,6 @@ def _fallback_transcribe(cfg, engine, chunk, rt, word_ts, crt=None):
         except AsrError:
             continue
     raise AsrError("all local models failed")
-
-
-def _try_cloud_backstop(cfg, rec, language, db, log) -> bool:
-    """Attempt the cloud backstop. Never raises; records errors and returns success."""
-    from .asr.openai_cloud import OpenAIBackend
-    from .asr.sarvam_cloud import SarvamBackend
-
-    for backend in (SarvamBackend(cfg), OpenAIBackend(cfg)):
-        try:
-            backend.transcribe_file(Path(rec.stored_path), language)
-            db.add_error("cloud_backstop", "ok", f"cloud backstop used via {backend.name}",
-                         job_id=rec.job_id, file_id=rec.id)
-            return True
-        except Exception as exc:  # noqa: BLE001
-            log.warning("cloud backstop via %s failed: %s", backend.name, exc)
-    return False
 
 
 def _manual_lid(code: str, cfg: Config):

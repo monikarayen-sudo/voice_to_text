@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PRD Compliance - Voice-to-Text Agent</title>
+<style>
+  @page { size: A4; margin: 16mm 13mm 15mm 13mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Noto Sans", "Nirmala UI", sans-serif;
+    font-size: 9.4pt; line-height: 1.36; color: #1b1b1b; margin: 0;
+  }
+  h1 { font-size: 18.5pt; margin: 0 0 1.5mm; letter-spacing: -0.2pt; }
+  .sub { font-size: 10.4pt; color: #444; margin: 0 0 3mm; }
+  .meta { font-size: 8.3pt; color: #666; border-top: 0.6pt solid #d5d9de; padding-top: 2mm; }
+  h2 {
+    font-size: 12.2pt; margin: 6mm 0 2mm; color: #14304f;
+    border-bottom: 0.8pt solid #c9d2dc; padding-bottom: 1mm;
+    page-break-after: avoid;
+  }
+  h3 { font-size: 10.2pt; margin: 4mm 0 1.5mm; page-break-after: avoid; }
+  p { margin: 0 0 2mm; }
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3.5mm; font-size: 8.7pt; }
+  th { background: #eef2f7; text-align: left; font-weight: 600; color: #14304f; }
+  th, td { border: 0.5pt solid #c6cdd6; padding: 1.4mm 1.8mm; vertical-align: top; }
+  tr { page-break-inside: avoid; }
+  td.c, th.c { text-align: center; white-space: nowrap; }
+  .ok { color: #0b6b32; font-weight: 700; }
+  .part { color: #9a6400; font-weight: 700; }
+  .no { color: #a51f1f; font-weight: 700; }
+  .verdict {
+    border-left: 3pt solid #14304f; background: #f4f7fa;
+    padding: 3mm 3.5mm; margin: 3mm 0 4mm;
+  }
+  .verdict .big { font-size: 11.4pt; font-weight: 600; margin-bottom: 1.5mm; }
+  .scoreline { font-size: 9pt; color: #333; }
+  .bar { height: 4.2mm; width: 100%; background: #e3e7ec; margin: 2mm 0 1mm; display: flex; }
+  .bar span { display: block; height: 100%; }
+  .legend { font-size: 8.2pt; color: #555; margin-bottom: 2mm; }
+  .small { font-size: 8.2pt; color: #555; }
+  .quote {
+    border-left: 2.5pt solid #b9c3cf; background: #fafbfc;
+    padding: 2.5mm 3mm; font-size: 8.9pt; color: #26303a; margin: 2mm 0 3mm;
+  }
+  ul, ol { margin: 1mm 0 3mm 4.5mm; padding: 0; }
+  li { margin-bottom: 1.4mm; }
+  .keep { page-break-inside: avoid; }
+  .nb { font-size: 8.4pt; color: #555; }
+</style>
+</head>
+<body>
+
+<h1>PRD Compliance Review</h1>
+<p class="sub">Local-first voice-to-text agent &mdash; customer-care call transcription</p>
+<p class="meta">
+  Document date: 8 December 2026 &middot; Repo: <code>voice_to_text</code> @ <code>61fe889</code> &middot;
+  Test focus: en, ta, hi, en&ndash;ta, en&ndash;hi &middot;
+  Evidence: <code>results/cc_release/</code>, <code>results/fleurs_release7/</code>, <code>docs/ACCURACY.md</code>, <code>docs/REPORT_2026-11-27.md</code>
+</p>
+
+<div class="verdict">
+  <div class="big">Verdict: the PRD is mostly met, but not fully &mdash; and one miss is structural.</div>
+  <div class="scoreline">
+    Of 21 criteria reviewed: <strong>13 fully met</strong>, <strong>4 partial or unvalidated</strong>,
+    <strong>4 not met</strong>.
+  </div>
+  <div class="bar">
+    <span style="width:61.9%; background:#1f7a45;"></span>
+    <span style="width:19.0%; background:#c98a12;"></span>
+    <span style="width:19.0%; background:#b02a2a;"></span>
+  </div>
+  <div class="small">62% fully met &middot; 81% met or partially met &middot; 19% not met</div>
+  <p style="margin-top:2mm; margin-bottom:0;">
+    The engineering is defensible and reproducible, but claiming &ldquo;all PRD criteria met&rdquo; would be
+    false. The cloud backstop is now wired end to end and covered by tests; the remaining structural gap is
+    Tamil accuracy &mdash; the agreed route to 15% WER is that backstop, and it has not yet been run against
+    the live provider.
+  </p>
+</div>
+
+<p class="nb"><strong>Scope of this review.</strong> Criteria are taken from <code>PLAN.md</code>
+&sect;2.1 (Must / Should / Nice requirements) and &sect;2.2 (PRD success measures), which is the
+PRD analysis agreed on 26 November. Accuracy measurements are from 27 November 2026 (55-call customer-care
+set) and 7 December 2026 (FLEURS regression); the cloud backstop wiring was reviewed on 9 December 2026.</p>
+
+<h2>1. Must-have requirements</h2>
+<p class="legend"><span class="ok">&#10004; met</span> &nbsp;&middot;&nbsp;
+<span class="part">&#9888; partial / unvalidated</span> &nbsp;&middot;&nbsp;
+<span class="no">&#10008; not met</span></p>
+
+<table>
+  <thead>
+    <tr><th class="c" style="width:7mm;">#</th><th style="width:52mm;">PRD requirement</th><th class="c" style="width:22mm;">Status</th><th>Evidence and caveat</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="c">1</td>
+      <td>Accept one or many files: MP3, WAV, M4A, MP4, OGG, FLAC</td>
+      <td class="c"><span class="ok">&#10004; met</span></td>
+      <td>PyAV probes the stream rather than trusting the extension; audio is extracted from MP4.</td>
+    </tr>
+    <tr>
+      <td class="c">2</td>
+      <td>Long files split and joined back in order</td>
+      <td class="c"><span class="part">&#9888; partial</span></td>
+      <td>Implemented (VAD units, absolute timestamps, seam de-duplication), but the largest file ever tested is <strong>60 seconds</strong>. A 1-hour call is unproven (gap G8).</td>
+    </tr>
+    <tr>
+      <td class="c">3</td>
+      <td>Detect language, transcribe in that language with timestamps, original script</td>
+      <td class="c"><span class="ok">&#10004; met</span></td>
+      <td>LID 55/55 on calls and 30/30 on real speech. Tamil and Hindi are written in their own script; times come from VAD regions.</td>
+    </tr>
+    <tr>
+      <td class="c">4</td>
+      <td>One report per recording, <code>[file-name]_transcript</code>, PDF and TXT, with PRD metadata</td>
+      <td class="c"><span class="ok">&#10004; met</span></td>
+      <td>Verified on every run. PDF text is selectable and extractable, not an image; report carries ID, SHA-256, engine, date and confidence.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>2. Should-have requirements</h2>
+
+<table>
+  <thead>
+    <tr><th class="c" style="width:7mm;">#</th><th style="width:52mm;">Requirement</th><th class="c" style="width:22mm;">Status</th><th>Evidence</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="c">5</td>
+      <td>Speaker labels (who said what)</td>
+      <td class="c"><span class="no">&#10008; not met</span></td>
+      <td><code>diarization.enabled: false</code>; no implementation. Agent and customer merge into one stream. Agreed as a stretch item, but still a PRD Should.</td>
+    </tr>
+    <tr>
+      <td class="c">6</td>
+      <td>Batch queue with per-file error isolation, error log, resume</td>
+      <td class="c"><span class="ok">&#10004; met</span></td>
+      <td><code>batch --recursive</code>, <code>errors.csv</code>, <code>--resume</code>; integration tests cover corrupt, empty and unsupported files.</td>
+    </tr>
+    <tr>
+      <td class="c">7</td>
+      <td>Confidence score and flags on unclear sections</td>
+      <td class="c"><span class="ok">&#10004; met</span></td>
+      <td>Per-segment confidence with <code>low_confidence</code> and <code>hallucination</code> flags in PDF, TXT and JSON. Nothing is silently deleted.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. PRD success measures and targets</h2>
+
+<table>
+  <thead>
+    <tr><th class="c" style="width:7mm;">#</th><th style="width:44mm;">Measure</th><th style="width:30mm;">Target</th><th style="width:38mm;">Actual</th><th class="c" style="width:18mm;">Status</th></tr>
+  </thead>
+  <tbody>
+    <tr><td class="c">8</td><td>English WER, clear speech</td><td>&le; 10%</td><td><strong>8.0%</strong></td><td class="c"><span class="ok">&#10004; met</span></td></tr>
+    <tr><td class="c">9</td><td>Hindi WER, clear speech</td><td>&le; 15%</td><td><strong>11.0%</strong></td><td class="c"><span class="ok">&#10004; met</span></td></tr>
+    <tr>
+      <td class="c">10</td><td>Tamil WER</td><td>&le; 15% via cloud backstop</td>
+      <td><strong>22.6%</strong> local (12.7% excluding one loop clip); cloud path wired but <strong>not yet run live</strong> (no API key)</td>
+      <td class="c"><span class="no">&#10008; not met</span></td>
+    </tr>
+    <tr><td class="c">11</td><td>Extended languages (es, fr, de, pt, it, ar, zh)</td><td>measured and reported</td><td>not measured; their test data was removed</td><td class="c"><span class="no">&#10008; not met</span></td></tr>
+    <tr><td class="c">12</td><td>Mixed en&ndash;ta / en&ndash;hi</td><td>reported separately, best effort</td><td>38.0% / 47.9% WER, reported separately (not pooled)</td><td class="c"><span class="ok">&#10004; met</span></td></tr>
+    <tr>
+      <td class="c">13</td><td>Language detection</td><td>&ge; 95% across 10 languages + mixed</td>
+      <td>100% on the 5 tested conditions; the 10-language matrix was never run. The <em>mixed flag</em> fires only 5/11 for en&ndash;ta.</td>
+      <td class="c"><span class="part">&#9888; partial</span></td>
+    </tr>
+    <tr><td class="c">14</td><td>One report per recording</td><td>100%</td><td>verified; non-empty PDF and TXT asserted per file</td><td class="c"><span class="ok">&#10004; met</span></td></tr>
+    <tr><td class="c">15</td><td>One bad file must not stop a batch</td><td>0 stopped</td><td>tested with corrupt, empty and unsupported inputs</td><td class="c"><span class="ok">&#10004; met</span></td></tr>
+    <tr><td class="c">16</td><td>Test all 10 languages + 2 mixed</td><td>12 conditions</td><td>5 conditions tested: en, ta, hi, en&ndash;ta, en&ndash;hi</td><td class="c"><span class="no">&#10008; not met</span></td></tr>
+    <tr>
+      <td class="c">17</td><td>Cloud backstop: opt-in, local-first, logged per call</td><td>available</td>
+      <td>Wired end to end: per-unit requests, adopted segments, monotonic times, provider/model/minutes/cost log. Opt-in needs config + <code>--allow-cloud</code> + key; 16 tests cover refusal and failure. <strong>First live provider call still pending.</strong></td>
+      <td class="c"><span class="part">&#9888; partial</span></td>
+    </tr>
+    <tr><td class="c">18</td><td>Cost per audio minute</td><td>measured and reported</td><td>Per-file cost = processing time &times; configured $/hour + cloud audio minutes &times; rate, shown in PDF and TXT; <code>vtt eval</code> rolls it up per language and overall. Local rates default to $0, so local reports show $0. Estimates, not reconciled invoices.</td><td class="c"><span class="ok">&#10004; met</span></td></tr>
+    <tr>
+      <td class="c">19</td><td>Speed: 1-hour file &le; 45 min</td><td>RTF &le; 0.75</td>
+      <td>en 0.76 &middot; hi 1.33 &middot; ta 1.88 &middot; mixed 1.79&ndash;1.98</td>
+      <td class="c"><span class="part">&#9888; partial</span></td>
+    </tr>
+    <tr><td class="c">20</td><td>Privacy: local by default, no telemetry, deletion, no training on audio</td><td>&mdash;</td><td>all four hold; <code>vtt delete</code> plus 30-day retention</td><td class="c"><span class="ok">&#10004; met</span></td></tr>
+    <tr><td class="c">21</td><td>No audio to outside parties without explicit consent</td><td>&mdash;</td><td>off by default; requires config flag, <code>--allow-cloud</code> and an API key</td><td class="c"><span class="ok">&#10004; met</span></td></tr>
+  </tbody>
+</table>
+
+<h2>4. Score</h2>
+
+<table class="keep">
+  <thead><tr><th>Status</th><th class="c">Count</th><th>Criteria</th></tr></thead>
+  <tbody>
+    <tr><td class="ok">&#10004; Fully met</td><td class="c"><strong>13</strong></td><td>1, 3, 4, 6, 7, 8, 9, 12, 14, 15, 18, 20, 21</td></tr>
+    <tr><td class="part">&#9888; Partial / unvalidated</td><td class="c"><strong>4</strong></td><td>2 (long file never run at 1 h), 13 (LID not measured across 10 languages), 17 (cloud wired, not live-run), 19 (speed)</td></tr>
+    <tr><td class="no">&#10008; Not met</td><td class="c"><strong>4</strong></td><td>5 (speaker labels), 10 (Tamil target), 11 (extended languages), 16 (test coverage)</td></tr>
+  </tbody>
+</table>
+
+<p class="nb">Note on counting: criteria 11 and 16 overlap by design &mdash; 11 asks whether extended-language accuracy is
+reported, 16 asks whether those languages were tested at all. Both are counted because both are separate
+PRD lines.</p>
+
+<h2>5. The misses, in order of seriousness</h2>
+
+<p class="nb">The four not-met criteria collapse into three themes; 11 and 16 are the same underlying gap
+(extended languages are supported but not tested or reported).</p>
+
+<h3>5.1 Tamil &le; 15% WER &mdash; the agreed route is built but not yet demonstrated (G1)</h3>
+<p>The stakeholder decision was explicit: Tamil's 15% target is delivered by the cloud backstop, not by
+lowering the target. The backstop is now wired: each speech unit is sent to Sarvam with
+<code>language_code</code>, the returned segments replace the local text, and provider/model/minutes/cost
+are recorded in the report. What is still missing is the <strong>live run</strong>: no API key was available
+on the demo machine, so local remains the measured number (22.6% WER, 12.7% excluding one loop clip) and
+the 15% claim is undemonstrated. This is the largest PRD miss and the first thing to do when a key exists.</p>
+
+<h3>5.2 No speaker labels (G3)</h3>
+<p>A PRD Should, deferred by agreement. It should still be stated as a deliberate scope decision with a
+reason (CPU cost; no diarization model validated on Tamil telephony), because agent/customer attribution
+is the first thing a QA buyer will ask for.</p>
+
+<h3>5.3 Ten languages claimed, five conditions tested (G12)</h3>
+<p>The router supports ten languages, but the manifest no longer carries es, fr, de, pt, it, ar or zh audio.
+&ldquo;Supported&rdquo; is not &ldquo;validated&rdquo;, and the PRD asks for measurement.</p>
+
+<h3>5.4 Cloud backstop wired; no live evidence yet (G7)</h3>
+<p>The adapter and orchestration are complete and covered by tests: off by default, per-unit requests
+inside the provider's 30-second limit, all-or-nothing failure (a missing turn is never silent), and a
+logged cost estimate rolled up per language and overall by <code>vtt eval</code>. What remains is one
+live call to confirm the response schema and the real billed amount; local hourly rates are configured
+as $0, so local reports honestly show a $0 compute cost.</p>
+
+<h3>5.5 Real call audio never tested (G2)</h3>
+<p>Not a PRD line item, but it weakens every accuracy claim: all 55 calls are TTS with synthetic 8 kHz
+degradation. G.711/G.729 artefacts, packet loss, accents and hold music are absent, so the measured WER
+should be read as optimistic.</p>
+
+<p>Also open, though not PRD-numbered: no PII/PCI redaction (G4 &mdash; a legal exposure under the DPDP Act
+2023) and no QA/CRM export beyond PDF, TXT and internal JSON (G11).</p>
+
+<h2 style="page-break-before: always;">6. What is realistically closable before 11 December</h2>
+
+<table class="keep">
+  <thead><tr><th style="width:88mm;">Action</th><th>Closes</th><th class="c" style="width:24mm;">Effort</th></tr></thead>
+  <tbody>
+    <tr><td>Wire the cloud backstop end-to-end, add <code>language_code</code>, log cost &mdash; <strong>done 9 Dec</strong></td><td>17, 18, and enables 10</td><td class="c">done</td></tr>
+    <tr><td>Run one 1-hour file through <code>batch</code></td><td>2, and a real RTF for 19</td><td class="c">~2 h laptop time</td></tr>
+    <tr><td>Re-run the 55-call set after the mixed-chunking change</td><td>keeps 12 honest</td><td class="c">~40 min</td></tr>
+    <tr><td>Run one Tamil call with <code>--allow-cloud</code> and a key; record the WER</td><td>10 and the live half of 17</td><td class="c">~1 h + API cost</td></tr>
+    <tr><td>Publish this matrix with &ldquo;out of scope + reason&rdquo; for the rest</td><td>protects the remaining claims</td><td class="c">half a day</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Not closable by 11 December:</strong> Tamil 15% locally on CPU (out of reach for the hardware),
+speaker diarization, extended-language validation, and real-call generalisation. These must be declared
+rather than hidden. The plan already documents Tamil as cloud-dependent and diarization as deferred, so the
+submission stays consistent as long as it repeats that.</p>
+
+<div class="keep">
+<h2 style="page-break-before: avoid;">7. Recommended wording for the submission</h2>
+
+<div class="quote">
+  &ldquo;Met: input formats, per-recording PDF and TXT with metadata, language detection and
+  original-script transcription, batch isolation and resume, confidence flags, consent-gated cloud,
+  privacy and deletion. Partially met: long-file throughput (validated to 60 s, not 1 h), mixed-flag
+  reliability, extended-language validation, cloud backstop (wired and tested, live run pending) and
+  cost reporting (per file, not yet rolled up per language). Not met, with stated reasons: Tamil &le; 15%
+  (local 22.6%; cloud path awaiting the first live run &mdash; P0), speaker labels (deferred by agreement),
+  10-language test coverage. Every number in this report is reproducible from <code>results/</code>.&rdquo;
+</div>
+
+<p class="nb">Reproduce the accuracy numbers:<br>
+<code>vtt eval --manifest eval/manifest_callcentre.jsonl --beam 1 --out results/cc_release</code><br>
+<code>vtt eval --manifest eval/manifest_fleurs.jsonl --beam 1 --out results/fleurs_release7</code></p>
+</div>
+
+</body>
+</html>

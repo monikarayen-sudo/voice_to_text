@@ -103,7 +103,7 @@
     unit {{ t.processing.unit_seconds }}s / overlap {{ t.processing.overlap_seconds }}s
     {% if t.processing.rtf is not none %}<br />RTF {{ '%.3f'|format(t.processing.rtf) }} &middot; processing {{ proc_time }}{% endif %}
     {% if t.file.sha256 %}<br />Input SHA-256: {{ t.file.sha256 }}{% endif %}
-    <br />{{ t.processing.cost_basis }}{% if t.processing.cloud_backstop_used %} &middot; cloud backstop used (opt-in){% endif %}
+    <br />{{ t.processing.cost_basis }}{% if t.processing.cost_usd %} &middot; USD {{ '%.4f'|format(t.processing.cost_usd) }}{% endif %}{% if t.processing.cloud_backstop_used %} &middot; cloud backstop used (opt-in){% endif %}
   </div>
 </body>
 </html>

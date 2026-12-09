@@ -9,8 +9,11 @@ import typer
 
 from . import __version__
 from .config import load_config
+from .env import load_env
 from .logging import get_logger
 from .storage import ensure_dirs
+
+load_env()
 
 app = typer.Typer(add_completion=False, help="Local-first voice-to-text agent.")
 models_app = typer.Typer(help="Download and convert local ASR models.")

@@ -26,6 +26,7 @@ def build_quality(
     model_fallback: bool = False,
     unsupported: bool = False,
     backstop_eligible: bool = False,
+    cloud_used: bool = False,
 ) -> QualityInfo:
     score, band = file_confidence(segments)
     flags: list[str] = []
@@ -49,7 +50,7 @@ def build_quality(
     if model_fallback:
         flags.append(FLAG_MODEL_FALLBACK)
         notes.append("The routed model was unavailable; the base model was used instead.")
-    if backstop_eligible:
+    if backstop_eligible and not cloud_used:
         flags.append(FLAG_BACKSTOP)
         notes.append("This language is eligible for the opt-in cloud backstop for higher accuracy.")
 

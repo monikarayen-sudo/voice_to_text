@@ -75,7 +75,9 @@ ingest -> decode (PyAV) -> VAD regions (Silero) -> LID -> model router
 ## Configuration
 
 Edit `config/default.yaml`, or override paths with `VTT_DATA_DIR` / `VTT_OUTPUT_DIR`.
-Copy `.env.example` to `.env` for `HF_TOKEN` (gated models) and cloud keys.
+Copy `.env.example` to `.env` for `HF_TOKEN` (gated models) and cloud keys; `vtt` loads the
+project-root `.env` automatically and a real shell variable wins over the file. The cloud backstop
+still needs `cloud.enabled: true` in the config and `--allow-cloud` on the job.
 
 ## Performance (CPU)
 

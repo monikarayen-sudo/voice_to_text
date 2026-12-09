@@ -12,12 +12,12 @@ current test focus (their test data was removed).
 - Repo skeleton, typed config, SQLite schema, storage/atomic writes.
 - Ingest (validate + probe), PyAV decode, gain normalisation, Silero VAD, chunk planner.
 - LID + model router (tiny for LID, per-language models for ASR), **cloud backstop wired
-  end to end** (opt-in, per speech unit, cost logged).
+  end to end and live-verified** (opt-in, per speech unit, cost logged).
 - Merge/dedupe, spoken-digit normalisation, confidence flags, quality notes, canonical JSON.
 - TXT + PDF report rendering (Playwright); **PDF keeps extractable Tamil/Devanagari text**.
 - Batch runner with error isolation + resume; CLI (`doctor`, `transcribe`, `batch`, `report`,
   `models`, `eval`, `delete`, `ui`); `--beam`, `--language`, `--mixed-strategy`.
-- 108 tests green (unit + pipeline integration + PDF extraction); ruff clean.
+- 113 tests green (unit + pipeline integration + PDF extraction); ruff clean.
 - **Customer-care evaluation set**: 55 synthetic agent/customer calls, 8 kHz telephony, 11
   support scenarios, 5 language conditions, with order IDs and phone numbers scored by entity
   recall (`scripts/make_callcentre_eval.py`).
@@ -37,6 +37,9 @@ current test focus (their test data was removed).
 **Read-speech regression** (30 real FLEURS clips): en 8.0% (pass), hi 11.0% (pass),
 ta 22.6% — 12.7% excluding one repetition-loop clip. LID 30/30.
 
+**Tamil cloud backstop** (11 calls, live): raw 30.9% WER / 12.8% CER → 17.6% / 10.9% with spaced
+digits joined → 12.9% / 7.0% with numbers collapsed; entity recall 1.000; USD 0.043 billed.
+
 - Entity recall (digit-spoken IDs) is 0.83–0.93; that is the metric that matters for support work.
 - Speed: only English meets RTF ≤ 0.75 on calls. Calls are many short turns and Whisper pads every
   decode to 30 s, so batch decoding is the next real optimisation.
@@ -45,18 +48,19 @@ ta 22.6% — 12.7% excluding one repetition-loop clip. LID 30/30.
 ## What is not done yet
 
 - Diarization (speaker labels) — optional/stretch; not started.
-- Cloud backstop is wired and unit-tested but has **never made a live provider call** (no API key on
-  the demo machine); the 15% Tamil target is still undemonstrated.
+- Cloud backstop is wired, tested and **live-verified on all 11 Tamil calls** (Sarvam Saaras v4).
+  Raw WER 30.9% / CER 12.8%; 17.6% / 10.9% after the reference's spaced-digit fix; 12.9% / 7.0% on
+  content words; entity recall 1.000; USD 0.043 billed. The literal ≤15% WER is still not met.
 - Gradio UI launched but not yet exercised end-to-end.
 - Real (non-synthetic) call recordings not yet tested — needs a consented sample.
 
 ## Next three tasks
 
-1. Put `SARVAM_API_KEY` in the environment, set `cloud.enabled: true`, run one Tamil call with
-   `--allow-cloud`, and record the WER plus the billed cost. This is the only way to close criterion 10.
-2. Record or obtain 2-3 consented real support calls (en/ta/hi) and re-run the manifest.
-3. Batch decoding through faster-whisper's batched pipeline to close the remaining RTF gap on
+1. Record or obtain 2-3 consented real support calls (en/ta/hi) and re-run the manifest.
+2. Batch decoding through faster-whisper's batched pipeline to close the remaining RTF gap on
    many-turn calls.
+3. Decide the Tamil metric with the stakeholder: the live cloud content WER is 12.9% and CER 7.0%,
+   but raw WER is 17.6% after the digit-spacing fix because references spell numbers out.
 
 ## Known issues / notes
 

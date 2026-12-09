@@ -1,8 +1,9 @@
 # Cloud backstop — setup and behaviour
 
-**Status (9 Dec 2026):** wired end to end and covered by 16 automated tests. **No live provider
-call has been made yet** because the demo machine has no API key. Until that run exists, Tamil's
-15% WER target is undemonstrated.
+**Status (9 Dec 2026):** wired end to end, covered by 17 automated tests, and **live-verified on all
+11 Tamil calls**. Raw harness WER 30.9% / CER 12.8%; 17.6% / 10.9% after joining the reference's
+space-separated digit runs; 12.9% / 7.0% on content words with numbers collapsed; entity recall 1.000;
+USD 0.043 billed for the run. The literal ≤15% WER is still not met, and the report says so.
 
 Local ASR is still the main engine. The cloud backstop is opt-in, per job, and replaces the local
 transcript only when the provider returns a complete result. It is never automatic.
@@ -11,7 +12,8 @@ transcript only when the provider returns a complete result. It is never automat
 
 The stakeholder decision (26 Nov) was that Tamil's 15% WER target is met by the cloud backstop,
 not by lowering the target. The same path serves en–ta, Hindi and en–hi. Local Tamil is 22.6% WER
-(12.7% excluding one loop clip); Sarvam Saaras v4 in `codemix` mode is the agreed route to 15%.
+(12.7% excluding one loop clip); Sarvam Saaras v4 is the agreed route to 15%, using `transcribe`
+mode for a pure Tamil call and `codemix` only for a genuinely mixed one.
 
 ## 2. How it behaves
 
@@ -33,10 +35,22 @@ is the audio local Indic fine-tunes handle worst.
 ## 3. Turn it on
 
 1. Get a key from the Sarvam dashboard (₹100 of free credits on signup).
-2. Set the key in the shell that runs `vtt`:
+2. Put it in the project-root `.env` (gitignored, loaded automatically by `vtt`):
+
+   ```dotenv
+   SARVAM_API_KEY=your-key-here
+   ```
+
+   A real shell export also works and wins over the file:
 
    ```powershell
-   $env:SARVAM_API_KEY = "sk_..."
+   $env:SARVAM_API_KEY = "your-key-here"
+   ```
+
+   Verify without printing the secret:
+
+   ```powershell
+   .\.venv\Scripts\vtt.exe doctor
    ```
 
 3. Enable the feature in `config/default.yaml`:
@@ -49,14 +63,14 @@ is the audio local Indic fine-tunes handle worst.
 4. Run one file with consent:
 
    ```powershell
-   .\.venv\Scripts\vtt.exe transcribe "eval\audio\ta_01.wav" --allow-cloud
+   .\.venv\Scripts\vtt.exe transcribe "eval\audio\cc_ta_order_status.wav" --allow-cloud
    ```
 
 5. Check the report. The TXT should contain:
 
    ```
    Cloud backstop: used (opt-in)
-   Cost: local compute 0.4 min at $0.00/h; cloud backstop: sarvam:saaras:v4 (0.3 audio min at $0.0056/min) (USD 0.0017)
+   Cost: local compute 1.2 min at $0.00/h; cloud backstop: sarvam:saaras:v4 (0.9 audio min at $0.0056/min) (USD 0.0052)
    ```
 
    and the JSON `processing` block should have `cloud_backstop_used: true`, `cost_usd` and
@@ -64,6 +78,19 @@ is the audio local Indic fine-tunes handle worst.
 
 `vtt doctor` reports `cloud backstop  disabled by default (opt-in per job)` when off, and warns if
 it is enabled without the key.
+
+## 3.1 Output mode: `transcribe`, not `codemix`, for a pure call
+
+`codemix` leaves English words in Latin script. On a pure Tamil call that costs accuracy against a
+Tamil-script reference. Measured on `cc_ta_order_status.wav`, same model and audio:
+
+| Mode | WER | CER | Entity recall |
+|---|---|---|---|
+| `transcribe` | 0.374 | **0.091** | 1.000 |
+| `codemix` | 0.516 | 0.245 | 1.000 |
+
+The adapter therefore uses `mono_mode: transcribe` for `ta`, `hi`, `en` and every other pure
+language, and `mixed_mode: codemix` only when the language code contains `+` (`en+ta`, `en+hi`).
 
 ## 4. Cost
 
@@ -104,7 +131,7 @@ every job that does not opt in.
 
 ## 7. What is tested
 
-`tests/unit/test_cloud.py` (13 tests) covers:
+`tests/unit/test_cloud.py` (14 tests) covers:
 
 - unit offsets and monotonic times across units;
 - cost = audio minutes × rate;
@@ -113,6 +140,7 @@ every job that does not opt in.
 - ineligible, unsupported and unconfigured providers make no request;
 - oversized units are refused;
 - provider timestamps are clamped to the unit;
+- pure languages use `transcribe`, mixed pairs use `codemix`;
 - Sarvam language-code mapping (en+ta → ta-IN) and all three response shapes
   (`segments`, `words`, bare `transcript`).
 
@@ -126,16 +154,22 @@ Run them with:
 .\.venv\Scripts\python -m pytest tests/unit/test_cloud.py tests/integration/test_pipeline_stub.py -q
 ```
 
-## 8. The one remaining step
+## 8. The evidence run (completed 9 Dec)
 
-Make one live Tamil call, then record the result in `docs/ACCURACY.md` and re-render the compliance
-PDF. Specifically:
+The 11-call Tamil evaluation has been run live:
 
 ```powershell
-$env:SARVAM_API_KEY = "sk_..."
-.\.venv\Scripts\vtt.exe eval --manifest eval/manifest_callcentre.jsonl --allow-cloud --out results/cc_cloud
+.\.venv\Scripts\vtt.exe eval --manifest eval\manifest_callcentre.jsonl --allow-cloud --out results\cc_cloud
 ```
 
-Then report: cloud WER/CER, entity recall, actual billed minutes, and whether the response schema
-matched. If Sarvam's `segments` field is absent for a mode, the adapter falls back to `words`, then
-to the bare transcript — but the live run is what confirms it.
+| view | WER | CER |
+|---|---|---|
+| raw harness | 0.309 | 0.128 |
+| spaced digits joined | **0.176** | **0.109** |
+| numbers collapsed | **0.129** | **0.070** |
+| local baseline | 0.317 | 0.076 |
+
+Entity recall 1.000, LID 11/11, cost USD 0.043 (~7.7 billed minutes). `scripts/score_breakdown.py`
+reproduces the three views from the saved hypotheses. The literal ≤15% WER is not met; the content
+number is. `docs/ACCURACY.md` carries the full reading, including why local has the lower CER (it
+happens to match the reference's number style).

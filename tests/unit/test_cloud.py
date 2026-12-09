@@ -3,7 +3,7 @@
 import numpy as np
 
 from vtt.asr.base import AsrError, AsrResult, AsrSegment
-from vtt.asr.sarvam_cloud import _language_code, _parse_response
+from vtt.asr.sarvam_cloud import SarvamBackend, _language_code, _parse_response
 from vtt.chunking import Unit
 from vtt.cloud import try_backstop
 from vtt.config import load_config
@@ -155,6 +155,15 @@ def test_sarvam_language_code_prefers_the_indic_member():
     assert _language_code("ta") == "ta-IN"
     assert _language_code("en") == "en-IN"
     assert _language_code("de") is None
+
+
+def test_sarvam_mode_depends_on_mixedness():
+    backend = SarvamBackend(load_config())
+    assert backend.mode_for("ta") == "transcribe"
+    assert backend.mode_for("hi") == "transcribe"
+    assert backend.mode_for("en") == "transcribe"
+    assert backend.mode_for("en+ta") == "codemix"
+    assert backend.mode_for("en+hi") == "codemix"
 
 
 def test_sarvam_response_parses_segment_granularity():

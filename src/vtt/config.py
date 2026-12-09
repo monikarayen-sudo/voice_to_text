@@ -158,7 +158,12 @@ class CloudConfig(BaseModel):
     only_if_eligible_language: bool = True
     provider: str = "sarvam"
     model: str = "saaras:v4"
+    # A pure Indic call should come back in that script; only an actually mixed call
+    # wants Latin words left in English. Measured on one Tamil call: codemix CER 24.5%,
+    # transcribe CER 9.1%, same audio and model.
     mode: str = "codemix"
+    mono_mode: str = "transcribe"
+    mixed_mode: str = "codemix"
     # Sarvam Speech-to-Text (REST) is Rs 0.49 per audio minute on pay-as-you-go,
     # billed per second (docs, Dec 2026). At ~Rs 88/USD that is $0.0056/min.
     price_per_minute_usd: float = 0.0056

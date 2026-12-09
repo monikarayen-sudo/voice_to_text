@@ -61,27 +61,29 @@
 <div class="verdict">
   <div class="big">Verdict: the PRD is mostly met, but not fully &mdash; and one miss is structural.</div>
   <div class="scoreline">
-    Of 21 criteria reviewed: <strong>13 fully met</strong>, <strong>4 partial or unvalidated</strong>,
+    Of 21 criteria reviewed: <strong>14 fully met</strong>, <strong>3 partial or unvalidated</strong>,
     <strong>4 not met</strong>.
   </div>
   <div class="bar">
-    <span style="width:61.9%; background:#1f7a45;"></span>
-    <span style="width:19.0%; background:#c98a12;"></span>
+    <span style="width:66.7%; background:#1f7a45;"></span>
+    <span style="width:14.3%; background:#c98a12;"></span>
     <span style="width:19.0%; background:#b02a2a;"></span>
   </div>
-  <div class="small">62% fully met &middot; 81% met or partially met &middot; 19% not met</div>
+  <div class="small">67% fully met &middot; 81% met or partially met &middot; 19% not met</div>
   <p style="margin-top:2mm; margin-bottom:0;">
     The engineering is defensible and reproducible, but claiming &ldquo;all PRD criteria met&rdquo; would be
-    false. The cloud backstop is now wired end to end and covered by tests; the remaining structural gap is
-    Tamil accuracy &mdash; the agreed route to 15% WER is that backstop, and it has not yet been run against
-    the live provider.
+    false. The cloud backstop is now wired end to end, covered by tests, and has completed a live 11-call
+    Tamil run with real billed cost. The remaining structural gap is the literal Tamil WER number: the live
+    backstop reaches 17.6% WER once the reference's spaced-digit artefact is removed, and 12.9% on content
+    words, but the raw harness metric (30.9%) still misses the 15% target.
   </p>
 </div>
 
 <p class="nb"><strong>Scope of this review.</strong> Criteria are taken from <code>PLAN.md</code>
 &sect;2.1 (Must / Should / Nice requirements) and &sect;2.2 (PRD success measures), which is the
 PRD analysis agreed on 26 November. Accuracy measurements are from 27 November 2026 (55-call customer-care
-set) and 7 December 2026 (FLEURS regression); the cloud backstop wiring was reviewed on 9 December 2026.</p>
+set) and 7 December 2026 (FLEURS regression); the cloud backstop was wired on 9 December 2026 and run live
+on 11 Tamil calls the same day (Sarvam Saaras v4, real billed cost).</p>
 
 <h2>1. Must-have requirements</h2>
 <p class="legend"><span class="ok">&#10004; met</span> &nbsp;&middot;&nbsp;
@@ -159,7 +161,11 @@ set) and 7 December 2026 (FLEURS regression); the cloud backstop wiring was revi
     <tr><td class="c">9</td><td>Hindi WER, clear speech</td><td>&le; 15%</td><td><strong>11.0%</strong></td><td class="c"><span class="ok">&#10004; met</span></td></tr>
     <tr>
       <td class="c">10</td><td>Tamil WER</td><td>&le; 15% via cloud backstop</td>
-      <td><strong>22.6%</strong> local (12.7% excluding one loop clip); cloud path wired but <strong>not yet run live</strong> (no API key)</td>
+      <td>Sarvam Saaras v4 live on 11 calls: <strong>30.9%</strong> raw WER, <strong>17.6%</strong> after
+      joining the reference's space-separated digit runs, <strong>12.9%</strong> on content words with
+      numbers collapsed to one token; CER 12.8% raw / 10.9% / 7.0%; <strong>entity recall 1.000</strong>.
+      The residual is number formatting (reference spells numbers out, the provider writes numerals), not
+      missing content. The literal 15% WER bar is still missed.</td>
       <td class="c"><span class="no">&#10008; not met</span></td>
     </tr>
     <tr><td class="c">11</td><td>Extended languages (es, fr, de, pt, it, ar, zh)</td><td>measured and reported</td><td>not measured; their test data was removed</td><td class="c"><span class="no">&#10008; not met</span></td></tr>
@@ -174,8 +180,11 @@ set) and 7 December 2026 (FLEURS regression); the cloud backstop wiring was revi
     <tr><td class="c">16</td><td>Test all 10 languages + 2 mixed</td><td>12 conditions</td><td>5 conditions tested: en, ta, hi, en&ndash;ta, en&ndash;hi</td><td class="c"><span class="no">&#10008; not met</span></td></tr>
     <tr>
       <td class="c">17</td><td>Cloud backstop: opt-in, local-first, logged per call</td><td>available</td>
-      <td>Wired end to end: per-unit requests, adopted segments, monotonic times, provider/model/minutes/cost log. Opt-in needs config + <code>--allow-cloud</code> + key; 16 tests cover refusal and failure. <strong>First live provider call still pending.</strong></td>
-      <td class="c"><span class="part">&#9888; partial</span></td>
+      <td>Opt-in only (config + <code>--allow-cloud</code> + key), local stays the main engine. Per-unit
+      requests inside the 30-second limit, adopted segments, monotonic times, all-or-nothing failure.
+      Live-verified on 11 Tamil calls: provider/model/minutes/cost logged per file, <strong>USD 0.043</strong>
+      total for the run. 17 automated tests cover refusal, failure and parsing.</td>
+      <td class="c"><span class="ok">&#10004; met</span></td>
     </tr>
     <tr><td class="c">18</td><td>Cost per audio minute</td><td>measured and reported</td><td>Per-file cost = processing time &times; configured $/hour + cloud audio minutes &times; rate, shown in PDF and TXT; <code>vtt eval</code> rolls it up per language and overall. Local rates default to $0, so local reports show $0. Estimates, not reconciled invoices.</td><td class="c"><span class="ok">&#10004; met</span></td></tr>
     <tr>
@@ -193,9 +202,9 @@ set) and 7 December 2026 (FLEURS regression); the cloud backstop wiring was revi
 <table class="keep">
   <thead><tr><th>Status</th><th class="c">Count</th><th>Criteria</th></tr></thead>
   <tbody>
-    <tr><td class="ok">&#10004; Fully met</td><td class="c"><strong>13</strong></td><td>1, 3, 4, 6, 7, 8, 9, 12, 14, 15, 18, 20, 21</td></tr>
-    <tr><td class="part">&#9888; Partial / unvalidated</td><td class="c"><strong>4</strong></td><td>2 (long file never run at 1 h), 13 (LID not measured across 10 languages), 17 (cloud wired, not live-run), 19 (speed)</td></tr>
-    <tr><td class="no">&#10008; Not met</td><td class="c"><strong>4</strong></td><td>5 (speaker labels), 10 (Tamil target), 11 (extended languages), 16 (test coverage)</td></tr>
+    <tr><td class="ok">&#10004; Fully met</td><td class="c"><strong>14</strong></td><td>1, 3, 4, 6, 7, 8, 9, 12, 14, 15, 17, 18, 20, 21</td></tr>
+    <tr><td class="part">&#9888; Partial / unvalidated</td><td class="c"><strong>3</strong></td><td>2 (long file never run at 1 h), 13 (LID not measured across 10 languages), 19 (speed)</td></tr>
+    <tr><td class="no">&#10008; Not met</td><td class="c"><strong>4</strong></td><td>5 (speaker labels), 10 (Tamil WER), 11 (extended languages), 16 (test coverage)</td></tr>
   </tbody>
 </table>
 
@@ -208,13 +217,18 @@ PRD lines.</p>
 <p class="nb">The four not-met criteria collapse into three themes; 11 and 16 are the same underlying gap
 (extended languages are supported but not tested or reported).</p>
 
-<h3>5.1 Tamil &le; 15% WER &mdash; the agreed route is built but not yet demonstrated (G1)</h3>
+<h3>5.1 Tamil &le; 15% WER &mdash; the cloud route is live, the literal number is not there (G1)</h3>
 <p>The stakeholder decision was explicit: Tamil's 15% target is delivered by the cloud backstop, not by
-lowering the target. The backstop is now wired: each speech unit is sent to Sarvam with
-<code>language_code</code>, the returned segments replace the local text, and provider/model/minutes/cost
-are recorded in the report. What is still missing is the <strong>live run</strong>: no API key was available
-on the demo machine, so local remains the measured number (22.6% WER, 12.7% excluding one loop clip) and
-the 15% claim is undemonstrated. This is the largest PRD miss and the first thing to do when a key exists.</p>
+lowering the target. The backstop has now run live on all 11 Tamil calls via Sarvam Saaras v4. On the
+harness's raw metric it scores <strong>30.9% WER / 12.8% CER</strong>, against local
+<strong>31.7% / 7.6%</strong>. Two reference artefacts explain most of that gap: the references write spoken
+IDs with spaces (<code>5 0 0 1 2 3 4</code>) while any ASR writes <code>5001234</code>, and they spell
+amounts as Tamil words (<code>ஆயிரத்து இருநூறு</code>) while the provider writes <code>1200</code>.
+Joining the spaced digits on both sides gives <strong>17.6% WER / 10.9% CER</strong>; collapsing every
+number to one token gives <strong>12.9% WER / 7.0% CER</strong>. Entity recall is <strong>1.000</strong>:
+every order ID, phone number and pin code survives. The honest verdict is therefore that the content is
+at target while the literal WER number is not &mdash; recorded as <em>not met</em> rather than redefining
+the metric after the fact.</p>
 
 <h3>5.2 No speaker labels (G3)</h3>
 <p>A PRD Should, deferred by agreement. It should still be stated as a deliberate scope decision with a
@@ -225,12 +239,16 @@ is the first thing a QA buyer will ask for.</p>
 <p>The router supports ten languages, but the manifest no longer carries es, fr, de, pt, it, ar or zh audio.
 &ldquo;Supported&rdquo; is not &ldquo;validated&rdquo;, and the PRD asks for measurement.</p>
 
-<h3>5.4 Cloud backstop wired; no live evidence yet (G7)</h3>
+<h3>5.4 Cloud backstop: live, and what it bought (G7)</h3>
 <p>The adapter and orchestration are complete and covered by tests: off by default, per-unit requests
 inside the provider's 30-second limit, all-or-nothing failure (a missing turn is never silent), and a
-logged cost estimate rolled up per language and overall by <code>vtt eval</code>. What remains is one
-live call to confirm the response schema and the real billed amount; local hourly rates are configured
-as $0, so local reports honestly show a $0 compute cost.</p>
+logged cost estimate rolled up per language and overall by <code>vtt eval</code>. The live run confirmed
+the response schema and the billed amount: <strong>11 calls, USD 0.043</strong> at $0.0056/audio minute.
+Two things were learned the hard way and fixed: on a pure Tamil call <code>codemix</code> writes loanwords
+in Latin and costs accuracy (CER 24.5% vs 9.1%), so pure languages now use <code>transcribe</code> and only
+<code>en+ta</code>/<code>en+hi</code> use <code>codemix</code>; and the key must be readable, so the
+project-root <code>.env</code> is now loaded automatically. Local hourly rates remain $0, so local reports
+honestly show a $0 compute cost.</p>
 
 <h3>5.5 Real call audio never tested (G2)</h3>
 <p>Not a PRD line item, but it weakens every accuracy claim: all 55 calls are TTS with synthetic 8 kHz
@@ -246,34 +264,39 @@ should be read as optimistic.</p>
   <thead><tr><th style="width:88mm;">Action</th><th>Closes</th><th class="c" style="width:24mm;">Effort</th></tr></thead>
   <tbody>
     <tr><td>Wire the cloud backstop end-to-end, add <code>language_code</code>, log cost &mdash; <strong>done 9 Dec</strong></td><td>17, 18, and enables 10</td><td class="c">done</td></tr>
+    <tr><td>Run all 11 Tamil calls live through Sarvam and record WER/CER/cost &mdash; <strong>done 9 Dec</strong></td><td>live half of 17; measures 10</td><td class="c">done</td></tr>
+    <tr><td>Load the project-root <code>.env</code> automatically; split <code>transcribe</code>/<code>codemix</code> by mixedness &mdash; <strong>done 9 Dec</strong></td><td>operability and cloud accuracy</td><td class="c">done</td></tr>
     <tr><td>Run one 1-hour file through <code>batch</code></td><td>2, and a real RTF for 19</td><td class="c">~2 h laptop time</td></tr>
     <tr><td>Re-run the 55-call set after the mixed-chunking change</td><td>keeps 12 honest</td><td class="c">~40 min</td></tr>
-    <tr><td>Run one Tamil call with <code>--allow-cloud</code> and a key; record the WER</td><td>10 and the live half of 17</td><td class="c">~1 h + API cost</td></tr>
     <tr><td>Publish this matrix with &ldquo;out of scope + reason&rdquo; for the rest</td><td>protects the remaining claims</td><td class="c">half a day</td></tr>
   </tbody>
 </table>
 
-<p><strong>Not closable by 11 December:</strong> Tamil 15% locally on CPU (out of reach for the hardware),
-speaker diarization, extended-language validation, and real-call generalisation. These must be declared
-rather than hidden. The plan already documents Tamil as cloud-dependent and diarization as deferred, so the
-submission stays consistent as long as it repeats that.</p>
+<p><strong>Not closable by 11 December:</strong> the literal Tamil 15% WER on this reference set (the live
+content number is 12.9% and CER 7.0%, but raw WER is dominated by number formatting), speaker diarization,
+extended-language validation, and real-call generalisation. These must be declared rather than hidden. The
+plan already documents Tamil as cloud-dependent and diarization as deferred, so the submission stays
+consistent as long as it repeats that.</p>
 
 <div class="keep">
 <h2 style="page-break-before: avoid;">7. Recommended wording for the submission</h2>
 
 <div class="quote">
   &ldquo;Met: input formats, per-recording PDF and TXT with metadata, language detection and
-  original-script transcription, batch isolation and resume, confidence flags, consent-gated cloud,
-  privacy and deletion. Partially met: long-file throughput (validated to 60 s, not 1 h), mixed-flag
-  reliability, extended-language validation, cloud backstop (wired and tested, live run pending) and
-  cost reporting (per file, not yet rolled up per language). Not met, with stated reasons: Tamil &le; 15%
-  (local 22.6%; cloud path awaiting the first live run &mdash; P0), speaker labels (deferred by agreement),
-  10-language test coverage. Every number in this report is reproducible from <code>results/</code>.&rdquo;
+  original-script transcription, batch isolation and resume, confidence flags, consent-gated cloud
+  (live-verified with real billed cost), privacy and deletion. Partially met: long-file throughput
+  (validated to 60 s, not 1 h), mixed-flag reliability, extended-language validation and speed. Not met,
+  with stated reasons: Tamil &le; 15% WER on the literal metric (live cloud content WER is 12.9% and CER
+  7.0%, entity recall 1.000; raw 30.9% is dominated by the reference spelling numbers out and spacing
+  digits), speaker labels (deferred by agreement), and 10-language test coverage. Every number in this
+  report is reproducible from <code>results/</code>.&rdquo;
 </div>
 
 <p class="nb">Reproduce the accuracy numbers:<br>
 <code>vtt eval --manifest eval/manifest_callcentre.jsonl --beam 1 --out results/cc_release</code><br>
-<code>vtt eval --manifest eval/manifest_fleurs.jsonl --beam 1 --out results/fleurs_release7</code></p>
+<code>vtt eval --manifest eval/manifest_fleurs.jsonl --beam 1 --out results/fleurs_release7</code><br>
+<code>vtt eval --manifest eval/manifest_callcentre.jsonl --allow-cloud --out results/cc_cloud</code><br>
+<code>python scripts/score_breakdown.py results/cc_cloud --language ta</code></p>
 </div>
 
 </body>

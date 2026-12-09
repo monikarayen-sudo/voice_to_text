@@ -2,6 +2,15 @@
 
 One entry per significant choice. Keep it short.
 
+## 2026-12-09 — Cloud backstop: per unit, all-or-nothing, mode by mixedness
+
+Sarvam's REST endpoint accepts at most 30 s, so the backstop sends one speech unit per request and
+adopts the returned segments with the unit's offset. A failed unit abandons the provider wholesale:
+a silent hole is worse than keeping the lower-accuracy local text. Pure Tamil/Hindi calls use
+`transcribe` mode; `codemix` is only for en–ta / en–hi. Measured on one Tamil call, `transcribe`
+gave CER 9.1% against `codemix` 24.5% on the same audio. Secrets come from a gitignored project-root
+`.env`, loaded automatically; a real shell variable wins over the file.
+
 ## 2026-11-27 — Evaluation focus: customer-care calls
 
 The customer is a customer-care company, so the primary eval set is agent/customer calls in

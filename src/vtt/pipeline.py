@@ -190,7 +190,11 @@ def transcribe_file(
                         job_id=rec.job_id, file_id=rec.id,
                     )
         else:
-            quality_notes_cloud = None
+            quality_notes_cloud = (
+                "Cloud backstop requested but disabled in config (cloud.enabled: false)."
+                if allow_cloud
+                else None
+            )
 
         # --- Stage 7/8: quality + report ---
         unsupported = lid.code not in (cfg.languages.priority + cfg.languages.extended)
@@ -198,6 +202,7 @@ def transcribe_file(
             segments, lid, cfg, ratio,
             model_fallback=model_fallback, unsupported=unsupported,
             backstop_eligible=cfg.is_backstop_eligible(lid.code),
+            cloud_used=cloud_used,
         )
         if quality_notes_cloud:
             quality.notes.append(quality_notes_cloud)

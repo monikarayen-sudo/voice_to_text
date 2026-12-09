@@ -77,6 +77,43 @@ a 30 s window, so short turns waste most of the compute. Batch decoding is the p
 fine-tune models are already the right size (their read-speech RTF is 0.65–0.75).
 
 
+## Cloud backstop results (Tamil, live)
+
+Measured 9 Dec 2026 on the same 11 Tamil calls, Sarvam Saaras v4 in `transcribe` mode, opt-in via
+`vtt eval --allow-cloud`. This is the first live provider run; the adapter had only unit tests before
+it.
+
+| view | WER | CER | what it means |
+|---|---|---|---|
+| raw harness | 0.309 | 0.128 | what the old tables would report |
+| spaced digits joined | **0.176** | **0.109** | reference `5 0 0 1 2 3 4` vs ASR `5001234` removed |
+| numbers collapsed | **0.129** | **0.070** | reference `ஆயிரத்து இருநூறு` vs provider `1200` also removed |
+| local, same calls | 0.317 | 0.076 | the 27 Nov baseline |
+
+Entity recall is **1.000** (every order ID, phone number and pin code present), language detection
+11/11, billed cost **USD 0.043** for the run (~7.7 audio minutes at $0.0056/min). Reproduce the
+three views without re-decoding:
+
+```powershell
+python scripts/score_breakdown.py results/cc_cloud_ta --language ta
+```
+
+**How to read this.** The cloud transcript is visibly better content (the local fine-tune writes
+"துறை தலைட்டில்" for "Bright Retail"; the provider writes the brand and keeps every entity). But on
+the raw metric it is only level with local on WER and *worse* on CER, because the reference spells
+numbers out and the provider writes numerals. Local happens to match the reference's style, so it
+scores a lower CER while getting the content less right. Once the number style is normalised the
+cloud wins on both metrics. The literal ≤15% WER target is still not met (17.6% after the digit
+fix, 12.9% on content), so it is reported as not met rather than by redefining the metric.
+
+**Latency.** Cloud RTF is 7.3 on calls (local 1.9): each speech unit is a network round trip and the
+local pass still runs first. Cloud is an accuracy backstop, not the fast path.
+
+**Failure and cost discipline.** Any failed unit abandons the provider for that file and keeps the
+local transcript, so a report never has a silent hole. Per-file cost is `processing time × $/hour`
+plus `cloud audio minutes × rate`, and `vtt eval` rolls it up per language and overall.
+
+
 ## Real-speech regression (FLEURS, read speech)
 
 30 real human clips (10 each), 16 kHz read speech — a different domain, used only to confirm

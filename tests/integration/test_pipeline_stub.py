@@ -177,6 +177,30 @@ def test_pipeline_keeps_local_when_cloud_has_no_key(cfg, tmp_path, monkeypatch):
     db.close()
 
 
+def test_pipeline_notes_when_cloud_flag_is_set_but_config_is_off(cfg, tmp_path, monkeypatch):
+    cfg.cloud.enabled = False
+    wav = tmp_path / "clip.wav"
+    _write_wav(wav)
+
+    monkeypatch.setattr(
+        "vtt.pipeline.try_cloud_backstop",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not call provider")),
+    )
+
+    db = Database(cfg.data_dir / "app.sqlite3")
+    db.create_job(JobRecord(id="job6", source="test", input_count=1))
+    rec = FileRecord(id="f6", job_id="job6", original_name="clip.wav",
+                     stored_path=str(wav), status=FileStatus.queued)
+    db.create_file(rec)
+
+    transcript = transcribe_file(
+        cfg, db, rec, engine=StubEngine("en"), allow_cloud=True
+    )
+    assert transcript.processing.cloud_backstop_used is False
+    assert any("disabled in config" in n for n in transcript.quality.notes)
+    db.close()
+
+
 def test_pipeline_ignores_cloud_when_not_opted_in(cfg, tmp_path, monkeypatch):
     cfg.cloud.enabled = True
     wav = tmp_path / "clip.wav"

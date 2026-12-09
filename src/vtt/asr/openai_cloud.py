@@ -115,4 +115,8 @@ def _post_json(url, headers, files, fields, timeout_s, retries) -> dict:
                 time.sleep(1.5 * (2**attempt))
                 continue
             break
-    raise AsrError(f"OpenAI request failed: {last}")
+    detail = ""
+    if isinstance(last, Exception) and hasattr(last, "response"):
+        response = last.response
+        detail = f" ({response.status_code}: {response.text[:300]})"
+    raise AsrError(f"OpenAI request failed: {last}{detail}")

@@ -59,6 +59,8 @@ class SarvamBackend:
         self.api_key = api_key or os.environ.get("SARVAM_API_KEY")
         self.model = cfg.cloud.model
         self.mode = cfg.cloud.mode
+        self.mono_mode = cfg.cloud.mono_mode
+        self.mixed_mode = cfg.cloud.mixed_mode
 
     # --- capability ---------------------------------------------------------
 
@@ -77,6 +79,15 @@ class SarvamBackend:
 
     def supports(self, language: str) -> bool:
         return _language_code(language) is not None
+
+    def mode_for(self, language: str | None) -> str:
+        """`transcribe` keeps a pure Tamil/Hindi call in its own script.
+
+        `codemix` is only right when the call really alternates languages; on a pure
+        Tamil call it writes English loanwords in Latin, which costs accuracy against a
+        Tamil-script reference (24.5% vs 9.1% CER on the same clip).
+        """
+        return self.mixed_mode if language and "+" in language else self.mono_mode
 
     def configured(self) -> bool:
         return bool(self.api_key)
@@ -102,7 +113,7 @@ class SarvamBackend:
 
         fields: dict[str, str] = {
             "model": self.model,
-            "mode": self.mode,
+            "mode": self.mode_for(language),
             "language_code": code,
             "timestamp_granularity": self.cfg.cloud.timestamp_granularity,
         }
@@ -140,7 +151,11 @@ def _post_json(url, headers, files, fields, timeout_s, retries) -> dict:
                 time.sleep(1.5 * (2**attempt))
                 continue
             break
-    raise AsrError(f"Sarvam request failed: {last}")
+    detail = ""
+    if isinstance(last, Exception) and hasattr(last, "response"):
+        response = last.response
+        detail = f" ({response.status_code}: {response.text[:300]})"
+    raise AsrError(f"Sarvam request failed: {last}{detail}")
 
 
 def _parse_response(payload: dict, language: str | None) -> AsrResult:

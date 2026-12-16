@@ -94,7 +94,7 @@ All three languages meet the ≤ 0.75 target at **beam 1**, which is now the def
 concatenated FLEURS clips (real speech); see `docs/ACCURACY.md` for method and caveats.
 
 - RTF = processing seconds / audio seconds. Lower is better; target ≤ 0.75 (1 h in ≤ 45 min).
-- **`--beam 1`** is the main CPU speed lever (greedy decoding); default is 5. Use `--beam` on
+- **`--beam 1`** is the main CPU speed lever (greedy decoding); the config default is already 1. Use `--beam` on
   `transcribe`/`batch`/`eval` to trade speed for accuracy.
 - If a language still misses the target, switch it to the small variant
   (`vasista22/whisper-tamil-small`, `vasista22/whisper-hindi-small`) in `config/default.yaml`.

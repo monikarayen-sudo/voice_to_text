@@ -52,7 +52,7 @@ def transcribe(
     out: Path | None = typer.Option(None, "--out", "-o", help="Output directory for reports."),
     language: str | None = typer.Option(None, "--language", "-l", help="Override language (en, ta, hi, es, ...)."),
     allow_cloud: bool = typer.Option(False, "--allow-cloud", help="Allow the opt-in cloud backstop (eligible languages only)."),
-    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest, 5 = default)."),
+    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest; config default is 1)."),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
     """Transcribe one or more files and write one PDF + one TXT report each."""
@@ -79,7 +79,7 @@ def batch(
     language: str | None = typer.Option(None, "--language", "-l"),
     allow_cloud: bool = typer.Option(False, "--allow-cloud"),
     resume: str | None = typer.Option(None, "--resume", help="Resume a job id (retries non-done files)."),
-    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest, 5 = default)."),
+    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest; config default is 1)."),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
     """Process many files with per-file error isolation."""
@@ -162,7 +162,7 @@ def eval(
     mixed_strategy: str | None = typer.Option(
         None, "--mixed-strategy", help="Mixed decoding: base_per_chunk (default) or indic_model."
     ),
-    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest, 5 = default)."),
+    beam: int | None = typer.Option(None, "--beam", help="Beam size (1 = fastest; config default is 1)."),
     allow_cloud: bool = typer.Option(False, "--allow-cloud", help="Allow the opt-in cloud backstop (eligible languages only)."),
     config: str | None = typer.Option(None, "--config"),
 ) -> None:
